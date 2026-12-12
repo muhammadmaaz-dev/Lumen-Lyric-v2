@@ -1,6 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-import 'package:musicapp/controller/audio_controller.dart'; // Apne controller ka path check kr lena
+import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/utils/extensions.dart';
 import 'package:musicapp/models/local_song_model.dart';
 import 'package:musicapp/models/progressbar_model.dart';

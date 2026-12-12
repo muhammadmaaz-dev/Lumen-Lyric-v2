@@ -1,36 +1,29 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:musicapp/models/local_song_model.dart';
-import 'package:musicapp/services/storage_path_service.dart';
 
 class SongCacheService {
   static final SongCacheService instance = SongCacheService._internal();
   factory SongCacheService() => instance;
   SongCacheService._internal();
 
-  static const String _cacheKey = 'song_cache_v2';
-  static const String _cacheTimestampKey = 'song_cache_timestamp';
+  static const String _cacheKey = 'song_cache_v3';
+  static const String _cacheTimestampKey = 'song_cache_timestamp_v3';
   static const Duration _cacheExpiry = Duration(hours: 24);
 
   List<CachedSongEntry>? _memoryCache;
-  bool _isLoading = false;
 
-  /// Load songs from cache (fast, O(1))
-  /// Returns null if cache is empty or expired
+  /// Load local songs from cache for instant UI startup.
   Future<List<LocalSongModel>?> loadFromCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Check cache timestamp
       final timestampStr = prefs.getString(_cacheTimestampKey);
       if (timestampStr != null) {
         final timestamp = DateTime.tryParse(timestampStr);
-        if (timestamp != null) {
-          final age = DateTime.now().difference(timestamp);
-          if (age > _cacheExpiry) {
-            return null;
-          }
+        if (timestamp != null &&
+            DateTime.now().difference(timestamp) > _cacheExpiry) {
+          return null;
         }
       }
 
@@ -45,16 +38,14 @@ class SongCacheService {
           .toList();
 
       return _memoryCache!.map((entry) => entry.toLocalSongModel()).toList();
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
 
-  /// Save songs to cache
   Future<void> saveToCache(List<LocalSongModel> songs) async {
     try {
       final prefs = await SharedPreferences.getInstance();
-
       final entries = songs
           .map((s) => CachedSongEntry.fromLocalSongModel(s))
           .toList();
@@ -66,32 +57,20 @@ class SongCacheService {
         _cacheTimestampKey,
         DateTime.now().toIso8601String(),
       );
-    } catch (e) {
-      // Error saving cache
+    } catch (_) {
+      // Ignore cache write errors
     }
   }
 
-  /// Clear the cache
   Future<void> clearCache() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_cacheKey);
       await prefs.remove(_cacheTimestampKey);
       _memoryCache = null;
-    } catch (e) {
-      // Error clearing cache
+    } catch (_) {
+      // Ignore cache clear errors
     }
-  }
-
-  /// Check if we have a valid cache
-  Future<bool> hasValidCache() async {
-    if (_memoryCache != null && _memoryCache!.isNotEmpty) {
-      return true;
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    final cacheJson = prefs.getString(_cacheKey);
-    return cacheJson != null && cacheJson.isNotEmpty;
   }
 
   void invalidateCache() {
@@ -99,28 +78,23 @@ class SongCacheService {
   }
 }
 
-/// Minimal song entry for caching (lightweight, no artwork)
 class CachedSongEntry {
   final int id;
   final String uri;
   final String title;
   final String artist;
+  final String album;
   final int duration;
-  final bool isDownloaded;
   final bool isLiked;
-
-  /// Flag indicating metadata needs lazy resolution
-  final bool needsMetadataResolution;
 
   CachedSongEntry({
     required this.id,
     required this.uri,
     required this.title,
     required this.artist,
+    required this.album,
     required this.duration,
-    required this.isDownloaded,
     required this.isLiked,
-    this.needsMetadataResolution = false,
   });
 
   factory CachedSongEntry.fromJson(Map<String, dynamic> json) {
@@ -129,10 +103,9 @@ class CachedSongEntry {
       uri: json['uri'] as String,
       title: json['title'] as String? ?? 'Unknown Title',
       artist: json['artist'] as String? ?? 'Unknown Artist',
+      album: json['album'] as String? ?? '',
       duration: json['duration'] as int? ?? 0,
-      isDownloaded: json['isDownloaded'] as bool? ?? false,
       isLiked: json['isLiked'] as bool? ?? false,
-      needsMetadataResolution: json['needsMeta'] as bool? ?? false,
     );
   }
 
@@ -142,10 +115,9 @@ class CachedSongEntry {
       'uri': uri,
       'title': title,
       'artist': artist,
+      'album': album,
       'duration': duration,
-      'isDownloaded': isDownloaded,
       'isLiked': isLiked,
-      'needsMeta': needsMetadataResolution,
     };
   }
 
@@ -155,10 +127,9 @@ class CachedSongEntry {
       uri: model.uri,
       title: model.title,
       artist: model.artist,
+      album: model.albumArt,
       duration: model.duration,
-      isDownloaded: model.isDownloaded,
       isLiked: model.isLiked,
-      needsMetadataResolution: false, // Already resolved if in model
     );
   }
 
@@ -168,11 +139,9 @@ class CachedSongEntry {
       title: title,
       artist: artist,
       uri: uri,
-      albumArt: '',
+      albumArt: album,
       duration: duration,
-      isDownloaded: isDownloaded,
       isLiked: isLiked,
-      artworkUrl: null, // Artwork loaded on demand
     );
   }
 }

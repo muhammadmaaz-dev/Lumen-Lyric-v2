@@ -1,20 +1,40 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:modal_bottom_sheet/modal_bottom_sheet.dart'; // This requires the package added above
+import 'package:modal_bottom_sheet/modal_bottom_sheet.dart';
 import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/models/local_song_model.dart';
+import 'package:musicapp/models/local_video_model.dart';
+import 'package:musicapp/provider/home_provider.dart';
 import 'package:musicapp/provider/playlist_provider.dart';
+import 'package:musicapp/widgets/filter_button.dart';
+import 'package:musicapp/widgets/video_thumbnail.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+
+enum _PickerTab { songs, videos, photos }
+
+class MediaPickerResult {
+  final List<int> songIds;
+  final List<String> videoIds;
+
+  const MediaPickerResult({
+    this.songIds = const [],
+    this.videoIds = const [],
+  });
+
+  bool get isNotEmpty => songIds.isNotEmpty || videoIds.isNotEmpty;
+}
 
 class SongPickerScreen extends ConsumerStatefulWidget {
   final String playlistId;
 
   const SongPickerScreen({super.key, required this.playlistId});
 
-  static Future<List<int>?> show(BuildContext context, String playlistId) {
-    return showCupertinoModalBottomSheet<List<int>>(
+  static Future<MediaPickerResult?> show(
+    BuildContext context,
+    String playlistId,
+  ) {
+    return showCupertinoModalBottomSheet<MediaPickerResult>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (context) => SongPickerScreen(playlistId: playlistId),
@@ -28,7 +48,11 @@ class SongPickerScreen extends ConsumerStatefulWidget {
 class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
   final TextEditingController _searchController = TextEditingController();
   final Set<int> _selectedSongIds = {};
+  final Set<String> _selectedMediaIds = {};
   String _searchQuery = '';
+  _PickerTab _activeTab = _PickerTab.songs;
+
+  int get _totalSelected => _selectedSongIds.length + _selectedMediaIds.length;
 
   @override
   void dispose() {
@@ -39,23 +63,43 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
   List<LocalSongModel> _getFilteredSongs() {
     final allSongs = AudioController.instance.songs.value;
     final playlist = ref.read(playlistByIdProvider(widget.playlistId));
-
     final existingSongIds = playlist?.songIds.toSet() ?? {};
+
     var availableSongs = allSongs
         .where((song) => !existingSongIds.contains(song.id))
         .toList();
 
     if (_searchQuery.isNotEmpty) {
+      final q = _searchQuery.toLowerCase();
       availableSongs = availableSongs.where((song) {
-        return song.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-            song.artist.toLowerCase().contains(_searchQuery.toLowerCase());
+        return song.title.toLowerCase().contains(q) ||
+            song.artist.toLowerCase().contains(q);
       }).toList();
     }
 
     return availableSongs;
   }
 
-  void _toggleSelection(int songId) {
+  List<LocalVideoModel> _getFilteredMedia(List<LocalVideoModel> source) {
+    final playlist = ref.read(playlistByIdProvider(widget.playlistId));
+    final existingIds = playlist?.videoIds.toSet() ?? {};
+
+    var available = source
+        .where((item) => !existingIds.contains(item.id))
+        .toList();
+
+    if (_searchQuery.isNotEmpty) {
+      final q = _searchQuery.toLowerCase();
+      available = available.where((item) {
+        return item.title.toLowerCase().contains(q) ||
+            item.folderName.toLowerCase().contains(q);
+      }).toList();
+    }
+
+    return available;
+  }
+
+  void _toggleSongSelection(int songId) {
     setState(() {
       if (_selectedSongIds.contains(songId)) {
         _selectedSongIds.remove(songId);
@@ -65,8 +109,23 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
     });
   }
 
+  void _toggleMediaSelection(String mediaId) {
+    setState(() {
+      if (_selectedMediaIds.contains(mediaId)) {
+        _selectedMediaIds.remove(mediaId);
+      } else {
+        _selectedMediaIds.add(mediaId);
+      }
+    });
+  }
+
   void _confirmSelection() {
-    Navigator.of(context).pop(_selectedSongIds.toList());
+    Navigator.of(context).pop(
+      MediaPickerResult(
+        songIds: _selectedSongIds.toList(),
+        videoIds: _selectedMediaIds.toList(),
+      ),
+    );
   }
 
   String _formatDuration(int milliseconds) {
@@ -79,6 +138,7 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
+    final homeState = ref.watch(homeProvider);
 
     final backgroundColor = isDarkTheme
         ? const Color(0xff000000)
@@ -91,6 +151,14 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
     final secondaryTextColor = isDarkTheme ? Colors.grey[400] : Colors.grey;
 
     final filteredSongs = _getFilteredSongs();
+    final filteredVideos = _getFilteredMedia(homeState.videos);
+    final filteredPhotos = _getFilteredMedia(homeState.photos);
+
+    final hintText = switch (_activeTab) {
+      _PickerTab.songs => 'Search songs...',
+      _PickerTab.videos => 'Search videos...',
+      _PickerTab.photos => 'Search photos...',
+    };
 
     return Material(
       color: backgroundColor,
@@ -107,7 +175,7 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
             onPressed: () => Navigator.pop(context),
           ),
           title: Text(
-            'Add Songs',
+            'Add Media',
             style: TextStyle(
               color: textColor,
               fontWeight: FontWeight.bold,
@@ -115,11 +183,11 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
             ),
           ),
           actions: [
-            if (_selectedSongIds.isNotEmpty)
+            if (_totalSelected > 0)
               TextButton(
                 onPressed: _confirmSelection,
                 child: Text(
-                  'Add (${_selectedSongIds.length})',
+                  'Add ($_totalSelected)',
                   style: TextStyle(
                     color: isDarkTheme ? Colors.white : Colors.black,
                     fontWeight: FontWeight.bold,
@@ -131,12 +199,12 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
         body: Column(
           children: [
             Padding(
-              padding: EdgeInsets.all(14.r),
+              padding: EdgeInsets.fromLTRB(14.w, 12.h, 14.w, 8.h),
               child: TextField(
                 controller: _searchController,
                 style: TextStyle(color: textColor),
                 decoration: InputDecoration(
-                  hintText: 'Search songs...',
+                  hintText: hintText,
                   hintStyle: TextStyle(color: hintColor),
                   prefixIcon: Icon(Icons.search, color: hintColor),
                   filled: true,
@@ -150,105 +218,69 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
                     vertical: 12.h,
                   ),
                 ),
-                onChanged: (value) {
-                  setState(() {
-                    _searchQuery = value;
-                  });
-                },
+                onChanged: (value) => setState(() => _searchQuery = value),
               ),
             ),
 
-            if (_selectedSongIds.isNotEmpty)
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 14.w),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 11.w,
-                        vertical: 5.h,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isDarkTheme ? Colors.white : Colors.black,
-                        borderRadius: BorderRadius.circular(18.r),
-                      ),
-                      child: Text(
-                        '${_selectedSongIds.length} selected',
-                        style: TextStyle(
-                          color: isDarkTheme ? Colors.black : Colors.white,
-                          fontSize: 11.sp,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 7.w),
-                    TextButton(
-                      onPressed: () {
-                        setState(() {
-                          _selectedSongIds.clear();
-                        });
-                      },
-                      child: Text(
-                        'Clear all',
-                        style: TextStyle(
-                          color: textColor.withOpacity(0.6),
-                          fontSize: 11.sp,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            SizedBox(
+              height: 44.h,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 4.h),
+                children: [
+                  FilterButton(
+                    text: 'Songs (${filteredSongs.length})',
+                    isActive: _activeTab == _PickerTab.songs,
+                    onTap: () => setState(() => _activeTab = _PickerTab.songs),
+                    isDarkTheme: isDarkTheme,
+                  ),
+                  SizedBox(width: 8.w),
+                  FilterButton(
+                    text: 'Videos (${filteredVideos.length})',
+                    isActive: _activeTab == _PickerTab.videos,
+                    onTap: () => setState(() => _activeTab = _PickerTab.videos),
+                    isDarkTheme: isDarkTheme,
+                  ),
+                  SizedBox(width: 8.w),
+                  FilterButton(
+                    text: 'Photos (${filteredPhotos.length})',
+                    isActive: _activeTab == _PickerTab.photos,
+                    onTap: () => setState(() => _activeTab = _PickerTab.photos),
+                    isDarkTheme: isDarkTheme,
+                  ),
+                ],
               ),
+            ),
 
-            SizedBox(height: 7.h),
+            SizedBox(height: 4.h),
 
             Expanded(
-              child: filteredSongs.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.music_off_rounded,
-                            size: 44.sp,
-                            color: secondaryTextColor,
-                          ),
-                          SizedBox(height: 10.h),
-                          Text(
-                            _searchQuery.isEmpty
-                                ? 'All songs are already in the playlist'
-                                : 'No songs found',
-                            style: TextStyle(
-                              color: secondaryTextColor,
-                              fontSize: 14.sp,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.builder(
-                      controller: ModalScrollController.of(context),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-                      itemCount: filteredSongs.length,
-                      itemBuilder: (context, index) {
-                        final song = filteredSongs[index];
-                        final isSelected = _selectedSongIds.contains(song.id);
-
-                        return _buildSongTile(
-                          song: song,
-                          isSelected: isSelected,
-                          isDarkTheme: isDarkTheme,
-                          textColor: textColor,
-                          secondaryTextColor: secondaryTextColor,
-                          onTap: () => _toggleSelection(song.id),
-                        );
-                      },
-                    ),
+              child: switch (_activeTab) {
+                _PickerTab.songs => _buildSongsList(
+                  filteredSongs,
+                  isDarkTheme,
+                  textColor,
+                  secondaryTextColor,
+                ),
+                _PickerTab.videos => _buildMediaList(
+                  filteredVideos,
+                  isDarkTheme,
+                  textColor,
+                  secondaryTextColor,
+                  isPhoto: false,
+                ),
+                _PickerTab.photos => _buildMediaList(
+                  filteredPhotos,
+                  isDarkTheme,
+                  textColor,
+                  secondaryTextColor,
+                  isPhoto: true,
+                ),
+              },
             ),
           ],
         ),
-        // FAB wrapped in SafeArea for bottom sheet usage
-        floatingActionButton: _selectedSongIds.isNotEmpty
+        floatingActionButton: _totalSelected > 0
             ? SafeArea(
                 child: FloatingActionButton.extended(
                   onPressed: _confirmSelection,
@@ -258,7 +290,7 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
                     color: isDarkTheme ? Colors.black : Colors.white,
                   ),
                   label: Text(
-                    'Add ${_selectedSongIds.length} songs',
+                    'Add $_totalSelected ${_totalSelected == 1 ? 'item' : 'items'}',
                     style: TextStyle(
                       color: isDarkTheme ? Colors.black : Colors.white,
                       fontWeight: FontWeight.bold,
@@ -271,12 +303,146 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
     );
   }
 
-  Widget _buildSongTile({
-    required LocalSongModel song,
+  Widget _buildSongsList(
+    List<LocalSongModel> songs,
+    bool isDarkTheme,
+    Color textColor,
+    Color? secondaryTextColor,
+  ) {
+    if (songs.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.music_off_rounded,
+              size: 44.sp,
+              color: secondaryTextColor,
+            ),
+            SizedBox(height: 10.h),
+            Text(
+              _searchQuery.isEmpty
+                  ? 'No additional songs available'
+                  : 'No songs found',
+              style: TextStyle(color: secondaryTextColor, fontSize: 14.sp),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: ModalScrollController.of(context),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+      itemCount: songs.length,
+      itemBuilder: (context, index) {
+        final song = songs[index];
+        final isSelected = _selectedSongIds.contains(song.id);
+
+        return _buildSelectableTile(
+          isSelected: isSelected,
+          isDarkTheme: isDarkTheme,
+          textColor: textColor,
+          secondaryTextColor: secondaryTextColor,
+          title: song.title,
+          subtitle: '${song.artist} • ${_formatDuration(song.duration)}',
+          leading: Container(
+            width: 50,
+            height: 50,
+            decoration: BoxDecoration(
+              color: isDarkTheme
+                  ? const Color(0xff2a2a2a)
+                  : const Color(0xfff0f0f0),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: QueryArtworkWidget(
+                id: song.id,
+                type: ArtworkType.AUDIO,
+                nullArtworkWidget: Icon(
+                  Icons.music_note,
+                  color: secondaryTextColor,
+                  size: 22.sp,
+                ),
+              ),
+            ),
+          ),
+          onTap: () => _toggleSongSelection(song.id),
+        );
+      },
+    );
+  }
+
+  Widget _buildMediaList(
+    List<LocalVideoModel> items,
+    bool isDarkTheme,
+    Color textColor,
+    Color? secondaryTextColor, {
+    required bool isPhoto,
+  }) {
+    if (items.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              isPhoto ? Icons.hide_image_outlined : Icons.videocam_off_outlined,
+              size: 44.sp,
+              color: secondaryTextColor,
+            ),
+            SizedBox(height: 10.h),
+            Text(
+              _searchQuery.isEmpty
+                  ? (isPhoto
+                      ? 'No additional photos available'
+                      : 'No additional videos available')
+                  : (isPhoto ? 'No photos found' : 'No videos found'),
+              style: TextStyle(color: secondaryTextColor, fontSize: 14.sp),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      controller: ModalScrollController.of(context),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isSelected = _selectedMediaIds.contains(item.id);
+
+        return _buildSelectableTile(
+          isSelected: isSelected,
+          isDarkTheme: isDarkTheme,
+          textColor: textColor,
+          secondaryTextColor: secondaryTextColor,
+          title: item.title,
+          subtitle: isPhoto
+              ? '${item.folderName} • Photo'
+              : '${item.folderName} • ${item.formattedDuration}',
+          leading: VideoThumbnailWidget(
+            video: item,
+            width: isPhoto ? 50 : 68,
+            height: 46,
+            borderRadius: 6,
+            showDurationBadge: false,
+          ),
+          onTap: () => _toggleMediaSelection(item.id),
+        );
+      },
+    );
+  }
+
+  Widget _buildSelectableTile({
     required bool isSelected,
     required bool isDarkTheme,
     required Color textColor,
     required Color? secondaryTextColor,
+    required String title,
+    required String subtitle,
+    required Widget leading,
     required VoidCallback onTap,
   }) {
     return Padding(
@@ -289,8 +455,8 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
           decoration: BoxDecoration(
             color: isSelected
                 ? (isDarkTheme
-                      ? Colors.white.withOpacity(0.1)
-                      : Colors.black.withOpacity(0.05))
+                      ? Colors.white.withValues(alpha: 0.1)
+                      : Colors.black.withValues(alpha: 0.05))
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: isSelected
@@ -302,10 +468,9 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
           ),
           child: Row(
             children: [
-              // Selection checkbox
               Container(
                 width: 22.w,
-                height: 22.h,
+                height: 22.w,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: isSelected
@@ -327,31 +492,14 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
                     : null,
               ),
               const SizedBox(width: 12),
-
-              // Album Art
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: isDarkTheme
-                      ? const Color(0xff2a2a2a)
-                      : const Color(0xfff0f0f0),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: _buildSongArtwork(song, secondaryTextColor),
-                ),
-              ),
+              leading,
               const SizedBox(width: 12),
-
-              // Title and info
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      song.title,
+                      title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -362,7 +510,7 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${song.artist} • ${_formatDuration(song.duration)}',
+                      subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -376,55 +524,6 @@ class _SongPickerScreenState extends ConsumerState<SongPickerScreen> {
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildSongArtwork(LocalSongModel song, Color? secondaryTextColor) {
-    // 1. Check if artworkUrl exists (for downloaded songs)
-    if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      final artworkPath = song.artworkUrl!;
-
-      // Check if it's a local file or network URL
-      if (artworkPath.startsWith('http://') ||
-          artworkPath.startsWith('https://')) {
-        return Image.network(
-          artworkPath,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return _buildDefaultSongArtwork(song, secondaryTextColor);
-          },
-        );
-      } else {
-        // Local file path
-        final file = File(artworkPath);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return _buildDefaultSongArtwork(song, secondaryTextColor);
-            },
-          );
-        }
-      }
-    }
-
-    // 2. Fallback to local artwork
-    return _buildDefaultSongArtwork(song, secondaryTextColor);
-  }
-
-  Widget _buildDefaultSongArtwork(
-    LocalSongModel song,
-    Color? secondaryTextColor,
-  ) {
-    return QueryArtworkWidget(
-      id: song.id,
-      type: ArtworkType.AUDIO,
-      nullArtworkWidget: Icon(
-        Icons.music_note,
-        color: secondaryTextColor,
-        size: 22.sp,
       ),
     );
   }

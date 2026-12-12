@@ -10,7 +10,6 @@ import 'package:musicapp/controller/audio_controller.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:musicapp/provider/audio_provider.dart';
 import 'package:musicapp/provider/theme_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class FullPlayer extends ConsumerStatefulWidget {
   final MiniplayerController? miniplayerController;
@@ -307,15 +306,15 @@ class _FullPlayerState extends ConsumerState<FullPlayer> {
                         filter: ImageFilter.blur(sigmaX: 10.0, sigmaY: 10.0),
                         child: Container(
                           decoration: BoxDecoration(
-                            color: (containerColor).withOpacity(0.6),
+                            color: (containerColor).withValues(alpha: 0.6),
                             borderRadius: BorderRadius.vertical(
                               top: Radius.circular(26.r),
                             ),
                             border: Border(
                               top: BorderSide(
                                 color: isDarkTheme
-                                    ? Colors.white.withOpacity(0.2)
-                                    : Colors.black.withOpacity(0.2),
+                                    ? Colors.white.withValues(alpha: 0.2)
+                                    : Colors.black.withValues(alpha: 0.2),
                                 width: 1.5,
                               ),
                             ),
@@ -354,8 +353,12 @@ class _FullPlayerState extends ConsumerState<FullPlayer> {
                                         padding: EdgeInsets.all(4.r),
                                         decoration: BoxDecoration(
                                           color: isDarkTheme
-                                              ? Colors.white.withOpacity(0.1)
-                                              : Colors.black.withOpacity(0.1),
+                                              ? Colors.white.withValues(
+                                                  alpha: 0.1,
+                                                )
+                                              : Colors.black.withValues(
+                                                  alpha: 0.1,
+                                                ),
                                           shape: BoxShape.circle,
                                         ),
                                         child: Icon(
@@ -389,7 +392,7 @@ class _FullPlayerState extends ConsumerState<FullPlayer> {
                                         key: ValueKey(
                                           'synced_lyrics_${lrcContent.hashCode}',
                                         ),
-                                        lrcContent: lrcContent!,
+                                        lrcContent: lrcContent,
                                         scrollController: scrollController,
                                         highlightColor: isDarkTheme
                                             ? Colors.white
@@ -464,12 +467,12 @@ class AlbumArtWidget extends StatefulWidget {
   final Color heartBgColor;
 
   const AlbumArtWidget({
-    Key? key,
+    super.key,
     required this.songId,
     this.artworkUrl,
     required this.isDarkTheme,
     required this.heartBgColor,
-  }) : super(key: key);
+  });
 
   @override
   State<AlbumArtWidget> createState() => _AlbumArtWidgetState();
@@ -495,7 +498,7 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
               color: placeholderColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 20,
                   offset: const Offset(0, 10),
                 ),
@@ -520,7 +523,7 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
+                      color: Colors.black.withValues(alpha: 0.1),
                       blurRadius: 10,
                       offset: const Offset(0, 5),
                     ),
@@ -529,12 +532,10 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
                 child: ValueListenableBuilder<List<dynamic>>(
                   valueListenable: AudioController.instance.songs,
                   builder: (context, songs, _) {
-                    final isLiked = AudioController.instance.songs.value
-                        .firstWhere(
-                          (element) => element.id == widget.songId,
-                          orElse: () => AudioController.instance.songs.value[0],
-                        )
-                        .isLiked;
+                    final isLiked = songs.any(
+                      (element) =>
+                          element.id == widget.songId && element.isLiked,
+                    );
 
                     return Icon(
                       isLiked ? Icons.favorite : Icons.favorite_border,
@@ -553,28 +554,15 @@ class _AlbumArtWidgetState extends State<AlbumArtWidget> {
 
   Widget _buildArtworkImage() {
     if (widget.artworkUrl != null && widget.artworkUrl!.isNotEmpty) {
-      final artworkPath = widget.artworkUrl!;
-
-      if (artworkPath.startsWith('http://') ||
-          artworkPath.startsWith('https://')) {
-        return Image.network(
-          artworkPath,
+      final file = File(widget.artworkUrl!);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) {
             return _buildLocalArtwork();
           },
         );
-      } else {
-        final file = File(artworkPath);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return _buildLocalArtwork();
-            },
-          );
-        }
       }
     }
     return _buildLocalArtwork();
@@ -710,14 +698,14 @@ class SyncedLyricsWidget extends StatefulWidget {
   final bool isDarkTheme;
 
   const SyncedLyricsWidget({
-    Key? key,
+    super.key,
     required this.lrcContent,
     required this.scrollController,
     required this.highlightColor,
     required this.defaultColor,
     required this.textColor,
     required this.isDarkTheme,
-  }) : super(key: key);
+  });
 
   @override
   State<SyncedLyricsWidget> createState() => _SyncedLyricsWidgetState();
@@ -877,7 +865,6 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> {
       child: ListView.builder(
         controller: widget.scrollController,
         physics: const BouncingScrollPhysics(),
-        cacheExtent: 1500,
         padding: EdgeInsets.only(
           top: 20.h,
           bottom: 100.h,
@@ -911,7 +898,7 @@ class _SyncedLyricsWidgetState extends State<SyncedLyricsWidget> {
               ),
               decoration: isActive
                   ? BoxDecoration(
-                      color: widget.highlightColor.withOpacity(0.15),
+                      color: widget.highlightColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(12.r),
                     )
                   : null,

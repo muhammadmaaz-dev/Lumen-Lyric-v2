@@ -1,189 +1,281 @@
-import 'dart:math';
-import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'dart:typed_data';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:musicapp/models/artist_model.dart';
-import 'package:musicapp/models/song_model.dart';
-import 'package:musicapp/services/youtube_service.dart';
+import 'package:musicapp/models/local_video_model.dart';
+import 'package:musicapp/services/storage_permission_service.dart';
+import 'package:photo_manager/photo_manager.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-// 1. STATE CLASS (Data ko hold karne ke liye)
 class HomeState {
-  final List<SongModel> trending;
-  final List<SongModel> featured;
-  final List<ArtistModel> artists;
+  final List<LocalVideoModel> allMedia;
+  final List<VideoFolderModel> folders;
+  final List<String> recentVideoIds;
+  final bool showVideos;
+  final bool showPhotos;
   final bool isLoading;
-  final bool isOffline;
+  final bool isLoaded;
+  final VisualMediaPermissionStatus permissionStatus;
+  final String? errorMessage;
 
-  HomeState({
-    this.trending = const [],
-    this.featured = const [],
-    this.artists = const [],
+  const HomeState({
+    this.allMedia = const [],
+    this.folders = const [],
+    this.recentVideoIds = const [],
+    this.showVideos = true,
+    this.showPhotos = true,
     this.isLoading = true,
-    this.isOffline = false,
+    this.isLoaded = false,
+    this.permissionStatus = const VisualMediaPermissionStatus(
+      video: MediaPermissionState.denied,
+      photo: MediaPermissionState.denied,
+    ),
+    this.errorMessage,
   });
 
-  // Data update karne ke liye helper function
+  bool get hasPermission => permissionStatus.hasAnyAccess;
+  bool get isPermanentlyDenied => permissionStatus.isPermanentlyDenied;
+
+  List<LocalVideoModel> get videos =>
+      allMedia.where((item) => item.isVideo).toList();
+
+  List<LocalVideoModel> get photos =>
+      allMedia.where((item) => item.isPhoto).toList();
+
+  List<LocalVideoModel> get filteredMedia {
+    if (showVideos && showPhotos) return allMedia;
+    if (showVideos) return videos;
+    if (showPhotos) return photos;
+    return allMedia;
+  }
+
+  String get itemCountLabel {
+    final count = filteredMedia.length;
+    return '$count ${count == 1 ? 'item' : 'items'}';
+  }
+
   HomeState copyWith({
-    List<SongModel>? trending,
-    List<SongModel>? featured,
-    List<ArtistModel>? artists,
+    List<LocalVideoModel>? allMedia,
+    List<VideoFolderModel>? folders,
+    List<String>? recentVideoIds,
+    bool? showVideos,
+    bool? showPhotos,
     bool? isLoading,
-    bool? isOffline,
+    bool? isLoaded,
+    VisualMediaPermissionStatus? permissionStatus,
+    String? errorMessage,
+    bool clearError = false,
   }) {
     return HomeState(
-      trending: trending ?? this.trending,
-      featured: featured ?? this.featured,
-      artists: artists ?? this.artists,
+      allMedia: allMedia ?? this.allMedia,
+      folders: folders ?? this.folders,
+      recentVideoIds: recentVideoIds ?? this.recentVideoIds,
+      showVideos: showVideos ?? this.showVideos,
+      showPhotos: showPhotos ?? this.showPhotos,
       isLoading: isLoading ?? this.isLoading,
-      isOffline: isOffline ?? this.isOffline,
+      isLoaded: isLoaded ?? this.isLoaded,
+      permissionStatus: permissionStatus ?? this.permissionStatus,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }
 
-// 2. NOTIFIER CLASS (Logic yahan likhenge)
 class HomeNotifier extends StateNotifier<HomeState> {
-  final YoutubeService _youtubeService = YoutubeService();
+  HomeNotifier() : super(const HomeState());
 
-  HomeNotifier() : super(HomeState());
+  static const String _recentVideoIdsKey = 'recent_local_video_ids';
+  static const int _maxThumbnailCache = 350;
+  static const int _pageSize = 300;
 
-  // Search Keywords List
-  final List<String> _searchKeywords = [
-    "Atif Aslam",
-    "Rahat Fateh Ali Khan",
-    "Ali Zafar",
-    "Asim Azhar",
-    "Aima Baig",
-    "Momina Mustehsan",
-    "Bilal Saeed",
-    "Hasan Raheem",
-    "Young Stunners",
-    "Ali Azmat",
-    "Ali Haider",
-    "Aamir Saleem",
-    "Abrar-ul-Haq",
-    "Ahmed Jahanzeb",
-    "Annie Khalid",
-    "Arshad Mehmood",
-    "Mustafa Zahid",
-    "Arijit Singh",
-    "Neha Kakkar",
-    "Armaan Malik",
-    "Shreya Ghoshal",
-    "Jubin Nautiyal",
-    "Sunidhi Chauhan",
-    "Darshan Raval",
-    "Badshah",
-    "Guru Randhawa",
-    "Aditiya Rikhari",
-    "Bayaan",
-    "A.R. Rahman",
-    "Coke Studio Pakistan",
-    "Talwiinder",
-    "Coke Studio India",
-    "T-Series",
-    "Taimour Baig",
-    "UR DEBUT",
-    "Aleemrk",
-    "Zee Music Company",
-    "Tips Official",
-    "Sony Music India",
-    "Saregama Music",
-    "Nehal Naseem",
-    "Ishtar Music",
-    "Speed Records",
-    "Wave Music",
-    "Anuv Jain",
-    "Talha Anjum",
-    "Annural Khalid Songs",
-    "TOSHO Official",
-    "Young Stunners",
-    "Jokhay",
-    "Umair",
-    "Ap Dhillion",
-    "Abdul Hanan",
-    "Mitraz",
-  ];
+  final StoragePermissionService _permissionService =
+      StoragePermissionService.instance;
+  final Map<String, Uint8List> _thumbnailCache = {};
 
-  // Main Function: Data Fetch Karna
-  Future<void> fetchHomeData() async {
-    // 1. Connectivity Check (Safeguarded)
+  Uint8List? getCachedThumbnail(String mediaId) => _thumbnailCache[mediaId];
+
+  Future<Uint8List?> loadThumbnail(
+    LocalVideoModel item, {
+    bool square = true,
+  }) async {
+    final cached = _thumbnailCache[item.id];
+    if (cached != null) return cached;
+
     try {
-      final connectivityResult = await Connectivity().checkConnectivity();
-      if (connectivityResult.contains(ConnectivityResult.none)) {
-        state = state.copyWith(isLoading: false, isOffline: true);
+      final bytes = await item.asset.thumbnailDataWithSize(
+        square
+            ? const ThumbnailSize.square(260)
+            : const ThumbnailSize(360, 202),
+        quality: 75,
+      );
+      if (bytes != null && bytes.isNotEmpty) {
+        if (_thumbnailCache.length >= _maxThumbnailCache) {
+          _thumbnailCache.remove(_thumbnailCache.keys.first);
+        }
+        _thumbnailCache[item.id] = bytes;
+        return bytes;
+      }
+    } catch (_) {
+      // Return null to show fallback icon
+    }
+    return null;
+  }
+
+  void clearThumbnailCache() {
+    _thumbnailCache.clear();
+  }
+
+  /// Independent toggle for Videos filter; prevents deselecting both filters.
+  void toggleVideos() {
+    if (state.showVideos && !state.showPhotos) {
+      // Keep at least one filter active (keep Videos selected)
+      return;
+    }
+    state = state.copyWith(showVideos: !state.showVideos);
+  }
+
+  /// Independent toggle for Photos filter; prevents deselecting both filters.
+  void togglePhotos() {
+    if (state.showPhotos && !state.showVideos) {
+      // Keep at least one filter active (keep Photos selected)
+      return;
+    }
+    state = state.copyWith(showPhotos: !state.showPhotos);
+  }
+
+  Future<void> fetchLocalVideos({
+    bool forceRefresh = false,
+    bool requestPermission = true,
+  }) async {
+    if (state.isLoaded && !forceRefresh && state.hasPermission) return;
+
+    state = state.copyWith(isLoading: true, clearError: true);
+
+    try {
+      final permStatus = requestPermission
+          ? await _permissionService.requestVisualMediaPermissions()
+          : await _permissionService.checkVisualMediaPermissions();
+
+      if (!permStatus.hasAnyAccess) {
+        state = state.copyWith(
+          isLoading: false,
+          isLoaded: true,
+          permissionStatus: permStatus,
+          allMedia: const [],
+          folders: const [],
+        );
         return;
       }
-    } catch (e) {
-      // Proceed to fetch if check fails
-    }
 
-    if (state.trending.isNotEmpty && !state.isLoading) return;
+      final prefs = await SharedPreferences.getInstance();
+      final recentIds = prefs.getStringList(_recentVideoIdsKey) ?? [];
 
-    state = state.copyWith(isLoading: true, isOffline: false);
-
-    try {
-      final random = Random();
-      String trendingQuery =
-          _searchKeywords[random.nextInt(_searchKeywords.length)];
-      String featuredQuery =
-          _searchKeywords[random.nextInt(_searchKeywords.length)];
-
-      while (featuredQuery == trendingQuery) {
-        featuredQuery = _searchKeywords[random.nextInt(_searchKeywords.length)];
+      final RequestType requestType;
+      if (permStatus.hasVideoAccess && permStatus.hasPhotoAccess) {
+        requestType = RequestType.common;
+      } else if (permStatus.hasVideoAccess) {
+        requestType = RequestType.video;
+      } else {
+        requestType = RequestType.image;
       }
 
-      // CHANGE: Future.wait use kiya parallel loading ke liye. Added timeout.
-      final results = await Future.wait([
-        _youtubeService.searchSongs(trendingQuery),
-        _youtubeService.searchSongs(featuredQuery),
-      ]).timeout(const Duration(seconds: 15));
+      final filterOption = FilterOptionGroup(
+        videoOption: const FilterOption(
+          durationConstraint: DurationConstraint(min: Duration(seconds: 1)),
+        ),
+        orders: [
+          const OrderOption(type: OrderOptionType.createDate, asc: false),
+        ],
+      );
 
-      final trending = results[0]; // Pehla result
-      final discover = results[1]; // Doosra result
+      final albums = await PhotoManager.getAssetPathList(
+        type: requestType,
+        onlyAll: true,
+        filterOption: filterOption,
+      );
 
-      trending.shuffle();
-      discover.shuffle();
-
-      final artists = trending
-          .map((song) {
-            return ArtistModel(
-              id: song.id,
-              name: song
-                  .genre, // Note: Ensure genre holds the artist name correctly
-              songTitle: song.title,
-              imageUrl: song.imageUrl,
-            );
-          })
-          .toSet()
-          .toList();
-
-      final distinctArtistsMap = <String, ArtistModel>{};
-      for (var a in artists) {
-        distinctArtistsMap[a.name] = a;
+      if (albums.isEmpty) {
+        state = state.copyWith(
+          allMedia: const [],
+          folders: const [],
+          recentVideoIds: recentIds,
+          isLoading: false,
+          isLoaded: true,
+          permissionStatus: permStatus,
+        );
+        return;
       }
+
+      final allAlbum = albums.first;
+      final totalCount = await allAlbum.assetCountAsync;
+
+      final List<LocalVideoModel> mediaItems = [];
+      final Map<String, List<LocalVideoModel>> folderMap = {};
+
+      for (int start = 0; start < totalCount; start += _pageSize) {
+        final end = (start + _pageSize).clamp(0, totalCount);
+        final assets = await allAlbum.getAssetListRange(start: start, end: end);
+
+        for (final asset in assets) {
+          if (asset.type != AssetType.video && asset.type != AssetType.image) {
+            continue;
+          }
+          final model = LocalVideoModel.fromAsset(asset);
+          mediaItems.add(model);
+          folderMap.putIfAbsent(model.folderName, () => []).add(model);
+        }
+      }
+
+      // Ensure newest-first ordering across both photos and videos
+      mediaItems.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+
+      final folders = folderMap.entries
+          .map((e) => VideoFolderModel(name: e.key, videos: e.value))
+          .toList()
+        ..sort((a, b) => b.count.compareTo(a.count));
 
       state = state.copyWith(
-        trending: trending,
-        featured: discover,
-        artists: distinctArtistsMap.values.toList().take(6).toList(),
+        allMedia: mediaItems,
+        folders: folders,
+        recentVideoIds: recentIds,
         isLoading: false,
+        isLoaded: true,
+        permissionStatus: permStatus,
       );
-    } catch (e) {
-      state = state.copyWith(isLoading: false);
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        isLoaded: true,
+        errorMessage: 'Unable to load local media. Please try again.',
+      );
     }
   }
 
-  // Force Refresh (Pull-to-Refresh ke liye)
   Future<void> refresh() async {
-    state = state.copyWith(isLoading: true); // Loading shuru
-    // Trending empty kar denge taake fetchHomeData dubara chal sake logic ke hisaab se
-    // Ya direct logic likh sakte hain, but let's reset and fetch.
-    state = HomeState(isLoading: true);
-    await fetchHomeData();
+    await fetchLocalVideos(forceRefresh: true, requestPermission: true);
+  }
+
+  /// Persist recently played video ID without mutating HomeState,
+  /// preventing parent 4-column grid rebuilds during video transitions.
+  Future<void> recordVideoPlayed(String videoId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final current = prefs.getStringList(_recentVideoIdsKey) ?? const [];
+      final updated = [
+        videoId,
+        ...current.where((id) => id != videoId),
+      ].take(15).toList();
+      await prefs.setStringList(_recentVideoIdsKey, updated);
+    } catch (_) {
+      // Ignore persistence error
+    }
+  }
+
+  LocalVideoModel? getMediaById(String id) {
+    for (final item in state.allMedia) {
+      if (item.id == id) return item;
+    }
+    return null;
   }
 }
 
-// 3. PROVIDER (Isko hum UI mein use karenge)
 final homeProvider = StateNotifierProvider<HomeNotifier, HomeState>((ref) {
   return HomeNotifier();
 });

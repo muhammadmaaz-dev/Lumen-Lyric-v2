@@ -1,12 +1,12 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:miniplayer/miniplayer.dart';
 import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/pages/full_player.dart';
 import 'package:musicapp/pages/home_screen.dart';
 import 'package:musicapp/pages/LibraryScreen/library_screen.dart';
-import 'package:musicapp/pages/music_screen.dart';
 import 'package:musicapp/pages/SettingScreen/setting_screen.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
@@ -27,7 +27,6 @@ class _MainNavigationState extends State<MainNavigation> {
   final List<Widget> _screens = const [
     HomeScreen(),
     LibraryScreen(),
-    MusicScreen(),
     SettingScreen(),
   ];
 
@@ -49,7 +48,25 @@ class _MainNavigationState extends State<MainNavigation> {
         : Colors.black54;
     final miniPlayerIconColor = isDarkTheme ? Colors.white : Colors.black;
 
-    return PopScope(
+    final overlayStyle = isDarkTheme
+        ? const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.light,
+            statusBarBrightness: Brightness.dark,
+            systemNavigationBarColor: Colors.black,
+            systemNavigationBarIconBrightness: Brightness.light,
+          )
+        : const SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness: Brightness.dark,
+            statusBarBrightness: Brightness.light,
+            systemNavigationBarColor: Colors.white,
+            systemNavigationBarIconBrightness: Brightness.dark,
+          );
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: overlayStyle,
+      child: PopScope(
       canPop: _selectedIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
@@ -169,12 +186,7 @@ class _MainNavigationState extends State<MainNavigation> {
                       BottomNavigationBarItem(
                         icon: Icon(Icons.library_music_outlined),
                         activeIcon: Icon(Icons.library_music),
-                        label: "Library",
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.music_note_outlined),
-                        activeIcon: Icon(Icons.music_note),
-                        label: "Music",
+                        label: "Local Media",
                       ),
                       BottomNavigationBarItem(
                         icon: Icon(Icons.person_2_outlined),
@@ -186,6 +198,7 @@ class _MainNavigationState extends State<MainNavigation> {
                 ),
               ),
       ),
+    ),
     );
   }
 
@@ -208,7 +221,7 @@ class _MainNavigationState extends State<MainNavigation> {
           color: miniPlayerBgColor,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 9.r,
               offset: Offset(0, -2.h),
             ),
@@ -340,35 +353,18 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Widget _buildMiniPlayerArtwork(dynamic song, Color miniPlayerTextColor) {
-    // 1. Check if artworkUrl exists (for downloaded songs)
     if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      final artworkPath = song.artworkUrl!;
-
-      // Check if it's a local file or network URL
-      if (artworkPath.startsWith('http://') ||
-          artworkPath.startsWith('https://')) {
-        return Image.network(
-          artworkPath,
+      final file = File(song.artworkUrl!);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) {
             return _buildDefaultArtwork(song, miniPlayerTextColor);
           },
         );
-      } else {
-        // Local file path
-        final file = File(artworkPath);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return _buildDefaultArtwork(song, miniPlayerTextColor);
-            },
-          );
-        }
       }
     }
-    // 2. Fallback to local artwork
     return _buildDefaultArtwork(song, miniPlayerTextColor);
   }
 

@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:musicapp/pages/onboarding/onboarding_pages.dart';
+import 'package:musicapp/provider/profile_provider.dart';
 import 'package:musicapp/utils/slide_route.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class NameInputScreen extends StatefulWidget {
+class NameInputScreen extends ConsumerStatefulWidget {
   const NameInputScreen({super.key});
 
   @override
-  State<NameInputScreen> createState() => _NameInputScreenState();
+  ConsumerState<NameInputScreen> createState() => _NameInputScreenState();
 }
 
-class _NameInputScreenState extends State<NameInputScreen> {
+class _NameInputScreenState extends ConsumerState<NameInputScreen> {
   final TextEditingController _nameController = TextEditingController();
   final FocusNode _focusNode = FocusNode();
   bool _isFocused = false;
@@ -38,6 +40,7 @@ class _NameInputScreenState extends State<NameInputScreen> {
     if (name.isNotEmpty) {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('user_name', name);
+      ref.read(userNameProvider.notifier).state = name;
 
       if (mounted) {
         Navigator.push(

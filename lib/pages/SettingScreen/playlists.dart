@@ -1,15 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:miniplayer/miniplayer.dart';
-import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/models/playlist_model.dart';
 import 'package:musicapp/pages/SettingScreen/playlist_detail_screen.dart';
-import 'package:musicapp/pages/SettingScreen/setting_screen.dart';
 import 'package:musicapp/provider/playlist_provider.dart';
 import 'package:musicapp/utils/slide_route.dart';
 import 'package:musicapp/widgets/playlist_dialog.dart';
-import 'package:on_audio_query/on_audio_query.dart' hide PlaylistModel;
 
 class PlaylistsScreen extends ConsumerStatefulWidget {
   const PlaylistsScreen({super.key});
@@ -19,10 +15,6 @@ class PlaylistsScreen extends ConsumerStatefulWidget {
 }
 
 class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
-  double get _playerMinHeight => 62.h;
-  final controller = AudioController.instance;
-  final MiniplayerController _miniplayerController = MiniplayerController();
-
   Future<void> _createPlaylist() async {
     final name = await PlaylistDialog.show(context: context);
     if (name != null && name.isNotEmpty) {
@@ -35,7 +27,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       context,
       SlideRightToLeftRoute(
         page: PlaylistDetailScreen(playlistId: playlist.id),
-      ), // Apni screen ka naam yahan likhein
+      ),
     );
   }
 
@@ -66,8 +58,6 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       ),
     );
   }
-
-  // ───────────────── Fake App Bar ─────────────────
 
   Widget _buildFakeAppBar(Color textColor) {
     return SafeArea(
@@ -104,8 +94,6 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
     );
   }
 
-  // ───────────────── Empty State ─────────────────
-
   Widget _buildEmptyState(Color textColor) {
     return Center(
       child: Column(
@@ -114,7 +102,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           Icon(
             Icons.queue_music_rounded,
             size: 70.sp,
-            color: textColor.withOpacity(0.3),
+            color: textColor.withValues(alpha: 0.3),
           ),
           SizedBox(height: 14.h),
           Text(
@@ -129,7 +117,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           Text(
             'Tap + to create your first playlist',
             style: TextStyle(
-              color: textColor.withOpacity(0.6),
+              color: textColor.withValues(alpha: 0.6),
               fontSize: 12.sp,
             ),
           ),
@@ -138,8 +126,6 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
       ),
     );
   }
-
-  // ───────────────── Grid ─────────────────
 
   Widget _buildPlaylistGrid(
     List<PlaylistModel> playlists,
@@ -155,7 +141,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
           crossAxisCount: 2,
           crossAxisSpacing: 16,
           mainAxisSpacing: 16,
-          childAspectRatio: 0.85,
+          childAspectRatio: 0.82,
         ),
         itemBuilder: (_, index) {
           final playlist = playlists[index];
@@ -174,7 +160,7 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                       child: Icon(
                         Icons.queue_music_rounded,
                         size: 48.sp,
-                        color: textColor.withOpacity(0.7),
+                        color: textColor.withValues(alpha: 0.7),
                       ),
                     ),
                   ),
@@ -187,7 +173,17 @@ class _PlaylistsScreenState extends ConsumerState<PlaylistsScreen> {
                   style: TextStyle(
                     color: textColor,
                     fontSize: 14.sp,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: 2.h),
+                Text(
+                  playlist.itemCountLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: textColor.withValues(alpha: 0.55),
+                    fontSize: 11.sp,
                   ),
                 ),
               ],

@@ -1,17 +1,18 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart'; // Riverpod Import
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:musicapp/models/artist_model.dart';
-import 'package:musicapp/models/song_model.dart';
-import 'package:musicapp/pages/artist_detail_screen.dart';
-import 'package:musicapp/pages/LibraryScreen/library_screen.dart';
+import 'package:musicapp/models/local_video_model.dart';
+import 'package:musicapp/pages/photo_viewer_screen.dart';
 import 'package:musicapp/pages/search_screen.dart';
-import 'package:musicapp/pages/song_metadata_screen.dart';
-import 'package:musicapp/provider/home_provider.dart'; // Apna naya provider import karo
+import 'package:musicapp/pages/video_player_screen.dart';
+import 'package:musicapp/provider/home_provider.dart';
+import 'package:musicapp/services/storage_permission_service.dart';
+import 'package:musicapp/utils/gallery_route.dart';
 import 'package:musicapp/utils/slide_route.dart';
-import 'package:musicapp/widgets/home_skelton.dart'; // Spelling check karlena (skeleton/skelton)
-import 'package:musicapp/widgets/bottom_sheet_lib.dart';
+import 'package:musicapp/widgets/home_skelton.dart';
+import 'package:musicapp/widgets/video_options_sheet.dart';
+import 'package:musicapp/widgets/video_thumbnail.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -25,33 +26,58 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(homeProvider.notifier).fetchHomeData();
+      ref.read(homeProvider.notifier).fetchLocalVideos();
     });
   }
 
-  void _handleSongTap(BuildContext context, SongModel song) {
-    Navigator.push(
-      context,
-      SlideRightToLeftRoute(
-        page: SongMetadataScreen(
-          songId: song.id,
-          imageUrl: song.imageUrl,
-          title: song.title,
-          artist: song.genre,
+  static const String _heroPrefix = 'home_media_';
+
+  void _openMediaItem(LocalVideoModel item, List<LocalVideoModel> displayed) {
+    final cachedThumb = ref
+        .read(homeProvider.notifier)
+        .getCachedThumbnail(item.id);
+    final rootNav = Navigator.of(context, rootNavigator: true);
+
+    if (item.isPhoto) {
+      final photosOnly = displayed.where((m) => m.isPhoto).toList();
+      final idx = photosOnly.indexWhere((p) => p.id == item.id);
+      rootNav.push(
+        GalleryMediaRoute(
+          page: PhotoViewerScreen(
+            photo: item,
+            photos: photosOnly,
+            initialIndex: idx >= 0 ? idx : 0,
+            initialThumbnailBytes: cachedThumb,
+            heroTagPrefix: _heroPrefix,
+          ),
         ),
-      ),
-    );
+      );
+    } else {
+      final videosOnly = displayed.where((m) => m.isVideo).toList();
+      final idx = videosOnly.indexWhere((v) => v.id == item.id);
+      rootNav.push(
+        GalleryMediaRoute(
+          page: VideoPlayerScreen(
+            video: item,
+            playlist: videosOnly,
+            initialIndex: idx >= 0 ? idx : 0,
+            initialThumbnailBytes: cachedThumb,
+            heroTagPrefix: _heroPrefix,
+          ),
+        ),
+      );
+    }
   }
 
-  void _handleArtistTap(BuildContext context, ArtistModel artist) {
-    Navigator.push(
+  void _showMediaOptions(
+    LocalVideoModel item,
+    List<LocalVideoModel> displayed,
+  ) {
+    HapticFeedback.mediumImpact();
+    VideoOptionsSheet.show(
       context,
-      SlideRightToLeftRoute(
-        page: ArtistDetailScreen(
-          artistName: artist.name,
-          artistImageUrl: artist.imageUrl,
-        ),
-      ),
+      video: item,
+      onPlay: () => _openMediaItem(item, displayed),
     );
   }
 
@@ -59,60 +85,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final homeState = ref.watch(homeProvider);
     final theme = Theme.of(context);
-
-    if (homeState.isOffline) {
-      return Scaffold(
-        backgroundColor: theme.scaffoldBackgroundColor,
-        body: Center(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24.w),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.wifi_off_rounded,
-                  size: 80.sp,
-                  color: theme.iconTheme.color,
-                ),
-                SizedBox(height: 24.h),
-                Text(
-                  "No Internet Connection",
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22.sp,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: 12.h),
-                Text(
-                  "You are not connected to the internet. Please check your connection.",
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.textTheme.bodyMedium?.color?.withOpacity(0.7),
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                SizedBox(height: 32.h),
-                TextButton(
-                  onPressed: () {
-                    ref.read(homeProvider.notifier).fetchHomeData();
-                  },
-                  style: TextButton.styleFrom(
-                    foregroundColor: theme.brightness == Brightness.dark
-                        ? Colors.white
-                        : Colors.black,
-                  ),
-                  child: const Text("Retry"),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    final isDark = theme.brightness == Brightness.dark;
+    final subtitleColor = isDark ? Colors.white60 : Colors.black54;
+    final displayedItems = homeState.filteredMedia;
 
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
-
       appBar: homeState.isLoading
           ? null
           : AppBar(
@@ -121,18 +99,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               scrolledUnderElevation: 0,
               surfaceTintColor: Colors.transparent,
               automaticallyImplyLeading: false,
+              toolbarHeight: 62.h,
               titleSpacing: 18.w,
-              title: Text(
-                "Home",
-                style: TextStyle(
-                  color: theme.textTheme.headlineLarge?.color,
-                  fontSize: 24.sp,
-                  fontWeight: FontWeight.bold,
-                ),
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Home',
+                    style: TextStyle(
+                      color: theme.textTheme.headlineLarge?.color,
+                      fontSize: 24.sp,
+                      fontWeight: FontWeight.bold,
+                      height: 1.15,
+                    ),
+                  ),
+                  if (homeState.hasPermission)
+                    Padding(
+                      padding: EdgeInsets.only(top: 2.h),
+                      child: Text(
+                        homeState.itemCountLabel,
+                        style: TextStyle(
+                          color: subtitleColor,
+                          fontSize: 12.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                ],
               ),
               actions: [
                 Padding(
-                  padding: const EdgeInsets.only(right: 16.0),
+                  padding: const EdgeInsets.only(right: 12.0),
                   child: IconButton(
                     icon: Icon(
                       Icons.search,
@@ -142,352 +140,398 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     onPressed: () {
                       Navigator.push(
                         context,
-                        SlideRightToLeftRoute(page: const SearchScreen()),
+                        SlideRightToLeftRoute(
+                          page: SearchScreen(
+                            initialShowVideos: homeState.showVideos,
+                            initialShowPhotos: homeState.showPhotos,
+                          ),
+                        ),
                       );
                     },
                   ),
                 ),
               ],
             ),
-
       body: SafeArea(
+        top: false,
         child: homeState.isLoading
             ? const HomeSkeleton()
-            : RefreshIndicator(
-                onRefresh: () async {
-                  await ref.read(homeProvider.notifier).refresh();
-                },
-                color: theme.primaryColor,
-                backgroundColor: theme.cardColor,
-                child: SingleChildScrollView(
-                  physics: const BouncingScrollPhysics(),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        SizedBox(height: 12.h),
-
-                        // Trending Now
-                        _buildSectionTitle('Trending Now'),
-                        SizedBox(height: 12.h),
-                        _buildTrendingList(context, homeState.trending),
-
-                        SizedBox(height: 28.h),
-
-                        _buildSectionTitle('Featured Songs'),
-                        SizedBox(height: 16.h),
-                        _buildFeaturedTracks(context, homeState.featured),
-                        _buildSectionTitle('Popular Artist'),
-                        SizedBox(height: 16.h),
-                        _buildPopularArtists(context, homeState.artists),
-
-                        SizedBox(height: 60.h),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title, {String? actionText}) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 18.w),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              color: theme.textTheme.headlineMedium?.color,
-              fontWeight: FontWeight.bold,
-              fontSize: 20.sp,
-              letterSpacing: 1.2,
-            ),
-          ),
-          if (actionText != null)
-            Text(
-              actionText,
-              style: TextStyle(
-                color: theme.textTheme.bodyMedium?.color,
-                fontWeight: FontWeight.w500,
-                fontSize: 13.sp,
-                decoration: TextDecoration.underline,
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTrendingList(BuildContext context, List<SongModel> songs) {
-    const int itemsPerColumn = 4;
-    if (songs.isEmpty) return const SizedBox.shrink();
-    final int pageCount = (songs.length / itemsPerColumn).ceil();
-
-    return SizedBox(
-      height: (70.h * itemsPerColumn).toDouble(),
-      child: PageView.builder(
-        controller: PageController(viewportFraction: 0.92),
-        padEnds: false,
-        physics: const BouncingScrollPhysics(),
-        itemCount: pageCount,
-        itemBuilder: (context, pageIndex) {
-          final int startIndex = pageIndex * itemsPerColumn;
-          final int endIndex = (startIndex + itemsPerColumn < songs.length)
-              ? startIndex + itemsPerColumn
-              : songs.length;
-          final List<SongModel> columnSongs = songs.sublist(
-            startIndex,
-            endIndex,
-          );
-          return Container(
-            margin: EdgeInsets.only(right: 12.w),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: columnSongs
-                  .map(
-                    (song) => GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          SlideRightToLeftRoute(
-                            page: SongMetadataScreen(
-                              songId: song.id,
-                              imageUrl: song.imageUrl,
-                              title: song.title,
-                              artist: song.genre,
-                            ),
-                          ),
-                        );
-                      },
-                      child: _buildSongRow(context, song, disableTap: true),
-                    ),
-                  )
-                  .toList(),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildSongRow(
-    BuildContext context,
-    SongModel song, {
-    bool disableTap = false,
-  }) {
-    final theme = Theme.of(context);
-    final row = Container(
-      height: 60.h,
-      margin: EdgeInsets.only(bottom: 10.h, left: 20.w),
-      child: Row(
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: CachedNetworkImage(
-              imageUrl: song.imageUrl,
-              width: 50.h,
-              height: 50.h,
-              fit: BoxFit.cover,
-              placeholder: (context, url) => Container(color: theme.cardColor),
-              errorWidget: (context, url, error) =>
-                  Container(color: theme.cardColor),
-            ),
-          ),
-          SizedBox(width: 12.w),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  song.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: theme.textTheme.bodyLarge?.color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15.sp,
-                  ),
-                ),
-                SizedBox(height: 2.h),
-                Text(
-                  song.genre,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: theme.textTheme.bodyMedium?.color,
-                    fontSize: 13.sp,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: Icon(
-              Icons.more_vert,
-              color: theme.iconTheme.color?.withOpacity(0.5),
-              size: 20.sp,
-            ),
-            onPressed: () {
-              showModalBottomSheet(
-                context: context,
-                isScrollControlled: true,
-                backgroundColor: Colors.transparent,
-                builder: (context) => NetworkSongOptionsWidget(
-                  songId: song.id,
-                  title: song.title,
-                  artist: song.genre,
-                  imageUrl: song.imageUrl,
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
-    if (disableTap) return row;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _handleSongTap(context, song),
-      child: row,
-    );
-  }
-
-  Widget _buildFeaturedTracks(BuildContext context, List<SongModel> songs) {
-    final theme = Theme.of(context);
-    if (songs.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: 180.h,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        itemCount: songs.length,
-        separatorBuilder: (context, index) => SizedBox(width: 16.w),
-        itemBuilder: (context, index) {
-          final song = songs[index];
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(
-                context,
-                SlideRightToLeftRoute(
-                  page: SongMetadataScreen(
-                    songId: song.id,
-                    imageUrl: song.imageUrl,
-                    title: song.title,
-                    artist: song.genre,
-                  ),
-                ),
-              );
-            },
-            child: SizedBox(
-              width: 160.w,
-              child: Column(
+            : !homeState.hasPermission
+            ? _buildPermissionState(context, homeState, theme, isDark)
+            : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: theme.cardColor,
-                        borderRadius: BorderRadius.circular(10.r),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(10.r),
-                        child: Image.network(
-                          song.imageUrl,
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) =>
-                              Container(color: theme.cardColor),
-                        ),
-                      ),
+                  // Minimalist Videos & Photos Toggle Filter Pills
+                  _buildFilterBar(homeState, isDark),
+
+                  // Dense 4-Column Media Grid or Empty State
+                  Expanded(
+                    child: displayedItems.isEmpty
+                        ? _buildEmptyState(context, homeState, theme, isDark)
+                        : RefreshIndicator(
+                            onRefresh: () =>
+                                ref.read(homeProvider.notifier).refresh(),
+                            color: theme.primaryColor,
+                            backgroundColor: theme.cardColor,
+                            child: GridView.builder(
+                              physics: const AlwaysScrollableScrollPhysics(
+                                parent: BouncingScrollPhysics(),
+                              ),
+                              padding: EdgeInsets.fromLTRB(
+                                2.w,
+                                2.h,
+                                2.w,
+                                80.h,
+                              ),
+                              itemCount: displayedItems.length,
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 4,
+                                    crossAxisSpacing: 2.0,
+                                    mainAxisSpacing: 2.0,
+                                    childAspectRatio: 1.0,
+                                  ),
+                              itemBuilder: (context, index) {
+                                final item = displayedItems[index];
+                                return RepaintBoundary(
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        _openMediaItem(item, displayedItems),
+                                    onLongPress: () =>
+                                        _showMediaOptions(item, displayedItems),
+                                    child: Hero(
+                                      tag: '$_heroPrefix${item.id}',
+                                      flightShuttleBuilder:
+                                          (
+                                            flightContext,
+                                            animation,
+                                            flightDirection,
+                                            fromHeroContext,
+                                            toHeroContext,
+                                          ) {
+                                            final thumb = ref
+                                                .read(homeProvider.notifier)
+                                                .getCachedThumbnail(item.id);
+                                            if (thumb != null) {
+                                              return ClipRRect(
+                                                borderRadius:
+                                                    BorderRadius.circular(2.r),
+                                                child: Image.memory(
+                                                  thumb,
+                                                  fit: BoxFit.cover,
+                                                  gaplessPlayback: true,
+                                                ),
+                                              );
+                                            }
+                                            return Material(
+                                              type: MaterialType.transparency,
+                                              child: toHeroContext.widget,
+                                            );
+                                          },
+                                      child: VideoThumbnailWidget(
+                                        key: ValueKey(item.id),
+                                        video: item,
+                                        borderRadius: 2.r,
+                                        showDurationBadge: item.isVideo,
+                                        compactBadge: true,
+                                      ),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(HomeState homeState, bool isDark) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18.w, 4.h, 18.w, 10.h),
+      child: Row(
+        children: [
+          _MediaTogglePill(
+            label: 'Videos',
+            icon: homeState.showVideos
+                ? Icons.videocam_rounded
+                : Icons.videocam_outlined,
+            isActive: homeState.showVideos,
+            isDark: isDark,
+            onTap: () => ref.read(homeProvider.notifier).toggleVideos(),
+          ),
+          SizedBox(width: 10.w),
+          _MediaTogglePill(
+            label: 'Photos',
+            icon: homeState.showPhotos
+                ? Icons.photo_rounded
+                : Icons.photo_outlined,
+            isActive: homeState.showPhotos,
+            isDark: isDark,
+            onTap: () => ref.read(homeProvider.notifier).togglePhotos(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPermissionState(
+    BuildContext context,
+    HomeState homeState,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final isPermanent = homeState.isPermanentlyDenied;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.grey[400] : Colors.grey[600];
+
+    return Center(
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: 28.w),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 96.w,
+              height: 96.w,
+              decoration: BoxDecoration(
+                color: theme.cardColor,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.perm_media_outlined,
+                size: 46.sp,
+                color: textColor.withValues(alpha: 0.75),
+              ),
+            ),
+            SizedBox(height: 22.h),
+            Text(
+              'Media Access Required',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+                fontSize: 21.sp,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: 10.h),
+            Text(
+              isPermanent
+                  ? 'Media permission is disabled. Open Settings to allow Lumen Lyric to display your local videos and photos.'
+                  : 'Allow access to your device videos and photos to browse and view local media offline.',
+              style: TextStyle(color: subColor, fontSize: 13.sp, height: 1.5),
+              textAlign: TextAlign.center,
+            ),
+            SizedBox(height: 28.h),
+            ElevatedButton(
+              onPressed: () async {
+                if (isPermanent) {
+                  await StoragePermissionService.instance.openSettings();
+                } else {
+                  await ref
+                      .read(homeProvider.notifier)
+                      .fetchLocalVideos(
+                        forceRefresh: true,
+                        requestPermission: true,
+                      );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isDark ? Colors.white : Colors.black,
+                foregroundColor: isDark ? Colors.black : Colors.white,
+                padding: EdgeInsets.symmetric(horizontal: 28.w, vertical: 14.h),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14.r),
+                ),
+                elevation: 0,
+              ),
+              child: Text(
+                isPermanent ? 'Open Settings' : 'Grant Permission',
+                style: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (isPermanent) ...[
+              SizedBox(height: 12.h),
+              TextButton(
+                onPressed: () => ref.read(homeProvider.notifier).refresh(),
+                child: Text(
+                  'Check Again',
+                  style: TextStyle(color: subColor, fontSize: 13.sp),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(
+    BuildContext context,
+    HomeState homeState,
+    ThemeData theme,
+    bool isDark,
+  ) {
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.grey[400] : Colors.grey[600];
+
+    final IconData emptyIcon;
+    final String emptyTitle;
+    final String emptySubtitle;
+
+    if (homeState.errorMessage != null) {
+      emptyIcon = Icons.error_outline_rounded;
+      emptyTitle = 'Something Went Wrong';
+      emptySubtitle = homeState.errorMessage!;
+    } else if (homeState.showVideos && !homeState.showPhotos) {
+      emptyIcon = Icons.videocam_off_outlined;
+      emptyTitle = 'No Local Videos Found';
+      emptySubtitle =
+          'Videos stored on your device will appear here automatically. Pull down to refresh.';
+    } else if (!homeState.showVideos && homeState.showPhotos) {
+      emptyIcon = Icons.hide_image_outlined;
+      emptyTitle = 'No Local Photos Found';
+      emptySubtitle =
+          'Photos stored on your device will appear here automatically. Pull down to refresh.';
+    } else {
+      emptyIcon = Icons.perm_media_outlined;
+      emptyTitle = 'No Local Media Found';
+      emptySubtitle =
+          'Videos and photos stored on your device will appear here automatically. Pull down to refresh.';
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => ref.read(homeProvider.notifier).refresh(),
+      color: theme.primaryColor,
+      backgroundColor: theme.cardColor,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: 110.h),
+          Center(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 28.w),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 96.w,
+                    height: 96.w,
+                    decoration: BoxDecoration(
+                      color: theme.cardColor,
+                      shape: BoxShape.circle,
                     ),
+                    child: Icon(
+                      emptyIcon,
+                      size: 46.sp,
+                      color: textColor.withValues(alpha: 0.65),
+                    ),
+                  ),
+                  SizedBox(height: 22.h),
+                  Text(
+                    emptyTitle,
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20.sp,
+                    ),
+                    textAlign: TextAlign.center,
                   ),
                   SizedBox(height: 10.h),
                   Text(
-                    song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    emptySubtitle,
                     style: TextStyle(
-                      color: theme.textTheme.bodyLarge?.color,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16.sp,
+                      color: subColor,
+                      fontSize: 13.sp,
+                      height: 1.5,
                     ),
+                    textAlign: TextAlign.center,
                   ),
-                  Text(
-                    song.genre,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: theme.textTheme.bodyMedium?.color,
-                      fontSize: 14.sp,
+                  SizedBox(height: 24.h),
+                  ElevatedButton(
+                    onPressed: () => ref.read(homeProvider.notifier).refresh(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isDark ? Colors.white : Colors.black,
+                      foregroundColor: isDark ? Colors.black : Colors.white,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 28.w,
+                        vertical: 12.h,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14.r),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: Text(
+                      'Refresh',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          );
-        },
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildPopularArtists(BuildContext context, List<ArtistModel> artists) {
-    final theme = Theme.of(context);
-    if (artists.isEmpty) return const SizedBox.shrink();
-    return SizedBox(
-      height: 99.h,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: EdgeInsets.symmetric(horizontal: 18.w),
-        itemCount: artists.length,
-        separatorBuilder: (context, index) => SizedBox(width: 16.w),
-        itemBuilder: (context, index) {
-          final artist = artists[index];
-          return Column(
-            children: [
-              GestureDetector(
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    SlideRightToLeftRoute(
-                      page: ArtistDetailScreen(
-                        artistName: artist.name,
-                        artistImageUrl: artist.imageUrl,
-                      ),
-                    ),
-                  );
-                },
-                child: CircleAvatar(
-                  radius: 30.r,
-                  backgroundImage: NetworkImage(artist.imageUrl),
-                  backgroundColor: theme.cardColor,
-                  onBackgroundImageError: (_, __) {},
-                ),
+class _MediaTogglePill extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final bool isActive;
+  final bool isDark;
+  final VoidCallback onTap;
+
+  const _MediaTogglePill({
+    required this.label,
+    required this.icon,
+    required this.isActive,
+    required this.isDark,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bgColor = isActive
+        ? (isDark ? Colors.white : Colors.black)
+        : (isDark ? const Color(0xFF1A1A1A) : Colors.white);
+    final fgColor = isActive
+        ? (isDark ? Colors.black : Colors.white)
+        : (isDark ? Colors.grey[400]! : Colors.black54);
+    final borderColor = isActive
+        ? Colors.transparent
+        : (isDark ? Colors.white12 : Colors.black12);
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(10.r),
+          border: Border.all(color: borderColor, width: 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15.sp, color: fgColor),
+            SizedBox(width: 6.w),
+            Text(
+              label,
+              style: TextStyle(
+                color: fgColor,
+                fontSize: 12.sp,
+                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
               ),
-              SizedBox(height: 7.h),
-              SizedBox(
-                width: 65.w,
-                child: Text(
-                  artist.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: theme.textTheme.bodyLarge?.color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11.sp,
-                  ),
-                ),
-              ),
-            ],
-          );
-        },
+            ),
+          ],
+        ),
       ),
     );
   }

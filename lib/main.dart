@@ -8,9 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:musicapp/core/configs/theme/app_theme.dart';
 import 'package:musicapp/pages/onboarding/onboarding_wrapper.dart';
 import 'package:musicapp/provider/theme_provider.dart';
-import 'package:musicapp/controller/download_controller.dart';
 import 'package:musicapp/controller/audio_controller.dart';
-import 'package:musicapp/services/storage_path_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,17 +17,18 @@ void main() async {
     DeviceOrientation.portraitUp,
     DeviceOrientation.portraitDown,
   ]);
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
   final prefs = await SharedPreferences.getInstance();
 
   final savedThemeString = prefs.getString('theme_mode');
   final initialTheme = ThemeMode.values.firstWhere(
     (e) => e.toString() == savedThemeString,
-    orElse: () => ThemeMode.light,
+    orElse: () => ThemeMode.dark,
   );
 
   await JustAudioBackground.init(
-    androidNotificationChannelId: 'com.ryanheise.bg_demo.channel.audio',
+    androidNotificationChannelId: 'com.example.musicapp.channel.audio',
     androidNotificationChannelName: 'Audio playback',
     androidNotificationOngoing: true,
   );
@@ -51,26 +50,14 @@ void main() async {
 
 Future<void> _initializeInBackground() async {
   await Future.delayed(const Duration(milliseconds: 100));
-
-  final storagePaths = StoragePathService.instance;
-  await storagePaths.initialize();
-  await storagePaths.migrateLegacyFiles();
-
-  await DownloadController.instance.init();
-
-  AudioController.instance.loadSongsInBackground();
+  await AudioController.instance.loadSongsInBackground();
 }
 
-class MyApp extends ConsumerStatefulWidget {
+class MyApp extends ConsumerWidget {
   const MyApp({super.key});
 
   @override
-  ConsumerState<MyApp> createState() => _MyAppState();
-}
-
-class _MyAppState extends ConsumerState<MyApp> {
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
 
     return ScreenUtilInit(
@@ -80,7 +67,7 @@ class _MyAppState extends ConsumerState<MyApp> {
       builder: (context, child) {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
-          title: 'Music App',
+          title: 'Lumen Lyric',
           theme: AppTheme.lighttheme,
           darkTheme: AppTheme.darktheme,
           themeMode: themeMode,

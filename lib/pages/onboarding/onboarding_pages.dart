@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:musicapp/pages/main_navigation.dart';
-import 'package:musicapp/pages/onboarding/name_input_screen.dart';
 import 'package:musicapp/utils/slide_route.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

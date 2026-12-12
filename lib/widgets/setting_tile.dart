@@ -6,32 +6,30 @@ class SettingsTile extends StatelessWidget {
   final String title;
   final VoidCallback onTap;
   final bool isDarkTheme;
+  final Color textColor;
+  final bool isLast;
 
   const SettingsTile({
-    Key? key,
+    super.key,
     required this.icon,
     required this.title,
     required this.onTap,
     required this.isDarkTheme,
-    required Color textColor,
-    bool isLast = false,
-  }) : super(key: key);
+    required this.textColor,
+    this.isLast = false,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isDarkTheme ? Colors.white : Colors.black;
-    final secondaryTextColor = isDarkTheme ? Colors.grey[400] : Colors.grey;
-
     return Theme(
       data: Theme.of(context).copyWith(
-        splashFactory:
-            NoSplash.splashFactory, // Removes the ripple globally in this scope
-        highlightColor:
-            Colors.transparent, // Removes the solid color highlight on tap
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
       ),
       child: Material(
         color: Colors.transparent,
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),

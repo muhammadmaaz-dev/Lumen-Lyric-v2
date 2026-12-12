@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import 'package:musicapp/models/local_song_model.dart';
 
 class SongTile extends StatelessWidget {
   final String title;
@@ -25,16 +24,15 @@ class SongTile extends StatelessWidget {
     this.songId,
     this.imageUrl,
     this.onTap,
-    this.onMenuTap, // Restored
-    this.menuItems, // New
-    this.onMenuItemSelected, // New
+    this.onMenuTap,
+    this.menuItems,
+    this.onMenuItemSelected,
     required this.isDarkTheme,
     this.isPlaying = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final textColor = isDarkTheme ? Colors.white : Colors.black;
     final secondaryTextColor = isDarkTheme ? Colors.grey[400] : Colors.grey;
     final titleColor = isPlaying
         ? const Color(0xFF8E97FD)
@@ -58,7 +56,7 @@ class SongTile extends StatelessWidget {
                   color: isDarkTheme
                       ? const Color(0xff2a2a2a)
                       : const Color(0xfff0f0f0),
-                  borderRadius: BorderRadius.circular(24.r),
+                  borderRadius: BorderRadius.circular(10.r),
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(10.r),
@@ -73,6 +71,7 @@ class SongTile extends StatelessWidget {
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     Text(
                       title,
@@ -86,11 +85,11 @@ class SongTile extends StatelessWidget {
                     ),
                     SizedBox(height: 4.h),
                     Text(
-                      '${artist} • ${_formatDuration(duration)}',
+                      '$artist • ${_formatDuration(duration)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: titleColor,
+                        color: isPlaying ? titleColor : secondaryTextColor,
                         fontSize: 11.sp,
                         fontWeight: FontWeight.w400,
                       ),
@@ -126,25 +125,13 @@ class SongTile extends StatelessWidget {
 
   Widget _buildArtwork(Color? placeholderColor) {
     if (imageUrl != null && imageUrl!.isNotEmpty) {
-      if (imageUrl!.startsWith('http://') || imageUrl!.startsWith('https://')) {
-        return Image.network(
-          imageUrl!,
+      final file = File(imageUrl!);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
           fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return _buildLocalArtwork(placeholderColor);
-          },
+          errorBuilder: (_, __, ___) => _buildLocalArtwork(placeholderColor),
         );
-      } else {
-        final file = File(imageUrl!);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return _buildLocalArtwork(placeholderColor);
-            },
-          );
-        }
       }
     }
     return _buildLocalArtwork(placeholderColor);

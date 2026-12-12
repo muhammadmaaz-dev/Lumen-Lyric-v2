@@ -2,130 +2,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:fluttertoast/fluttertoast.dart';
 import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/models/local_song_model.dart';
 import 'package:musicapp/widgets/playlist_dialog.dart';
-import 'package:on_audio_query/on_audio_query.dart'; // ✅ Import Added
-import 'package:musicapp/provider/download_provider.dart';
-import 'package:fluttertoast/fluttertoast.dart';
-
-class NetworkSongOptionsWidget extends ConsumerWidget {
-  final String songId; // This acts as the video ID
-  final String title;
-  final String artist;
-  final String imageUrl;
-
-  const NetworkSongOptionsWidget({
-    super.key,
-    required this.songId,
-    required this.title,
-    required this.artist,
-    required this.imageUrl,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return Container(
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E1E1E),
-        borderRadius: BorderRadius.only(
-          topLeft: Radius.circular(24.r),
-          topRight: Radius.circular(24.r),
-        ),
-      ),
-      padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 12.h),
-
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(height: 8.h),
-          Container(
-            width: 40.w,
-            height: 4.h,
-            decoration: BoxDecoration(
-              color: Colors.white24,
-              borderRadius: BorderRadius.circular(2.r),
-            ),
-          ),
-          SizedBox(height: 24.h),
-
-          // Header
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8.r),
-                child: Image.network(
-                  imageUrl,
-                  width: 55.h,
-                  height: 55.h,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    width: 55.h,
-                    height: 55.h,
-                    color: Colors.grey[800],
-                    child: const Icon(Icons.music_note, color: Colors.white),
-                  ),
-                ),
-              ),
-              SizedBox(width: 14.w),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16.sp,
-                        fontWeight: FontWeight.bold,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    SizedBox(height: 4.h),
-                    Text(
-                      artist,
-                      style: TextStyle(
-                        color: Colors.grey[400],
-                        fontSize: 12.sp,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 24.h),
-          Divider(color: Colors.white12, thickness: 1.h),
-          SizedBox(height: 12.h),
-
-          // Download Action
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(
-              Icons.download_rounded,
-              color: Colors.white,
-              size: 26.sp,
-            ),
-            title: Text(
-              "Download",
-              style: TextStyle(color: Colors.white, fontSize: 16.sp),
-            ),
-            onTap: () {
-              Navigator.pop(context);
-              final url = "https://youtube.com/watch?v=$songId";
-              ref.read(downloadControllerProvider).addToQueue(url);
-              Fluttertoast.showToast(msg: "Download started...");
-            },
-          ),
-          SizedBox(height: 24.h),
-        ],
-      ),
-    );
-  }
-}
+import 'package:on_audio_query/on_audio_query.dart';
+import 'package:share_plus/share_plus.dart';
 
 class SongOptionsWidget extends ConsumerWidget {
   final int songId;
@@ -144,50 +26,51 @@ class SongOptionsWidget extends ConsumerWidget {
   });
 
   void _showRenameDialog(BuildContext context) {
-    final TextEditingController textController = TextEditingController(
-      text: title,
-    );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bgColor = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final textController = TextEditingController(text: title);
 
     showDialog(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF1E1E1E),
-          title: const Text(
-            "Rename Song",
-            style: TextStyle(color: Colors.white),
-          ),
+          backgroundColor: bgColor,
+          title: Text('Rename Song', style: TextStyle(color: textColor)),
           content: TextField(
             controller: textController,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
-              hintText: "Enter new title",
-              hintStyle: TextStyle(color: Colors.grey),
-              enabledBorder: UnderlineInputBorder(
+            style: TextStyle(color: textColor),
+            decoration: InputDecoration(
+              hintText: 'Enter new title',
+              hintStyle: const TextStyle(color: Colors.grey),
+              enabledBorder: const UnderlineInputBorder(
                 borderSide: BorderSide(color: Colors.grey),
               ),
               focusedBorder: UnderlineInputBorder(
-                borderSide: BorderSide(color: Colors.blue),
+                borderSide: BorderSide(color: textColor),
               ),
             ),
             autofocus: true,
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text("Cancel"),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
             ),
             ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isDark ? Colors.white : Colors.black,
+                foregroundColor: isDark ? Colors.black : Colors.white,
+                elevation: 0,
+              ),
               onPressed: () {
-                if (textController.text.isNotEmpty) {
-                  AudioController.instance.renameSong(
-                    songId,
-                    textController.text,
-                  );
-                  Navigator.pop(context);
+                final newTitle = textController.text.trim();
+                if (newTitle.isNotEmpty) {
+                  AudioController.instance.renameSong(songId, newTitle);
+                  Navigator.pop(dialogContext);
                 }
               },
-              child: const Text("Save"),
+              child: const Text('Save'),
             ),
           ],
         );
@@ -195,23 +78,140 @@ class SongOptionsWidget extends ConsumerWidget {
     );
   }
 
+  Future<void> _shareAudio(BuildContext context) async {
+    Navigator.pop(context);
+    try {
+      final file = File(filePath);
+      if (await file.exists()) {
+        await Share.shareXFiles([XFile(file.path)], text: '$title - $artist');
+      } else {
+        Fluttertoast.showToast(msg: 'Audio file not accessible');
+      }
+    } catch (_) {
+      Fluttertoast.showToast(msg: 'Could not share audio file');
+    }
+  }
+
+  void _showDetailsDialog(BuildContext context, LocalSongModel song) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    Navigator.pop(context);
+
+    final bgColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
+
+    final duration = Duration(milliseconds: song.duration);
+    final formattedDuration =
+        '${duration.inMinutes}:${(duration.inSeconds % 60).toString().padLeft(2, '0')}';
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: bgColor,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(20.r),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Audio Details',
+                style: TextStyle(
+                  color: textColor,
+                  fontSize: 18.sp,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              SizedBox(height: 16.h),
+              _detailRow('Title', song.title, textColor, subColor),
+              _detailRow('Artist', song.artist, textColor, subColor),
+              if (song.albumArt.isNotEmpty)
+                _detailRow('Album', song.albumArt, textColor, subColor),
+              _detailRow('Duration', formattedDuration, textColor, subColor),
+              _detailRow('Location', song.uri, textColor, subColor),
+              SizedBox(height: 12.h),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(
+                    'Close',
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _detailRow(
+    String label,
+    String value,
+    Color textColor,
+    Color subColor,
+  ) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 10.h),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: subColor,
+              fontSize: 11.sp,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          SizedBox(height: 2.h),
+          Text(
+            value,
+            style: TextStyle(
+              color: textColor,
+              fontSize: 13.sp,
+              fontWeight: FontWeight.w500,
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final actionBoxBg = isDark
+        ? const Color(0xFF303030)
+        : const Color(0xFFF0F0F0);
+    final textColor = isDark ? Colors.white : Colors.black;
+    final subColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
+    final dividerColor = isDark ? Colors.white12 : Colors.black12;
+
     return ValueListenableBuilder<List<LocalSongModel>>(
       valueListenable: AudioController.instance.songs,
       builder: (context, songs, child) {
-        // Find the song to get live updates (Like status, Artwork URL)
         final song = songs.firstWhere(
           (element) => element.id == songId,
           orElse: () => LocalSongModel(
-            id: -1,
+            id: songId,
             title: title,
             artist: artist,
             uri: filePath,
             albumArt: '',
             duration: 0,
             isLiked: false,
-            // Fallback artwork URL from constructor if song not found in list
             artworkUrl: imageUrl,
           ),
         );
@@ -219,217 +219,175 @@ class SongOptionsWidget extends ConsumerWidget {
         final isLiked = song.isLiked;
 
         return Container(
-          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 9.h),
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E1E1E),
+            color: sheetBg,
             borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // 1. Drag Handle
-              Container(
-                width: 35.w,
-                height: 4.h,
-                margin: EdgeInsets.only(bottom: 18.h),
-                decoration: BoxDecoration(
-                  color: Colors.grey[600],
-                  borderRadius: BorderRadius.circular(2.r),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Drag Handle
+                Container(
+                  width: 35.w,
+                  height: 4.h,
+                  margin: EdgeInsets.only(bottom: 18.h),
+                  decoration: BoxDecoration(
+                    color: isDark ? Colors.grey[600] : Colors.grey[400],
+                    borderRadius: BorderRadius.circular(2.r),
+                  ),
                 ),
-              ),
 
-              Row(
-                children: [
-                  // ✅ Updated Artwork Logic
-                  Container(
-                    width: 44.w,
-                    height: 44.h,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[800],
-                      borderRadius: BorderRadius.circular(4.r),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4.r),
-                      child: _buildArtwork(song),
-                    ),
-                  ),
-                  SizedBox(width: 13.w),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          song.title,
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16.sp,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        SizedBox(height: 4.h),
-                        Text(
-                          artist == "<unknown>" ? "Unknown Artist" : artist,
-                          style: TextStyle(
-                            color: Colors.grey[400],
-                            fontSize: 11.sp,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      AudioController.instance.toggleLike(songId);
-                    },
-                    icon: Icon(
-                      isLiked ? Icons.favorite : Icons.favorite_border,
-                      color: isLiked ? Colors.red : Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-
-              SizedBox(height: 18.h),
-              const Divider(color: Colors.white12, thickness: 1),
-              SizedBox(height: 18.h),
-
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildActionBox(
-                    Icons.edit,
-                    "Edit",
-                    onTap: () => _showRenameDialog(context),
-                  ),
-                  SizedBox(width: 9.w),
-                  _buildActionBox(
-                    Icons.playlist_add,
-                    "Add to playlist",
-                    onTap: () {
-                      Navigator.pop(context);
-                      PlaylistSelectorDialog.show(context, songId);
-                    },
-                  ),
-                ],
-              ),
-
-              SizedBox(height: 18.h),
-              const Divider(color: Colors.white12, thickness: 1),
-
-              _buildListTile(
-                Icons.offline_pin_outlined,
-                "Remove download",
-                textColor: const Color(0xFFD85D5D),
-                iconColor: const Color(0xFFD85D5D),
-                onTap: () {
-                  showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      backgroundColor: const Color(0xFF1E1E1E),
-                      title: const Text(
-                        "Delete Song?",
-                        style: TextStyle(color: Colors.white),
+                Row(
+                  children: [
+                    Container(
+                      width: 44.w,
+                      height: 44.h,
+                      decoration: BoxDecoration(
+                        color: isDark ? Colors.grey[800] : Colors.grey[200],
+                        borderRadius: BorderRadius.circular(6.r),
                       ),
-                      content: const Text(
-                        "Are you sure you want to delete this file from your device?",
-                        style: TextStyle(color: Colors.grey),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(6.r),
+                        child: _buildLocalArtwork(textColor),
                       ),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text("Cancel"),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            AudioController.instance.deleteSong(
-                              songId,
-                              filePath,
-                            );
-                            Navigator.pop(context); // Close Alert
-                            Navigator.pop(context); // Close BottomSheet
-                          },
-                          child: const Text(
-                            "Delete",
-                            style: TextStyle(color: Colors.red),
-                          ),
-                        ),
-                      ],
                     ),
-                  );
-                },
-              ),
+                    SizedBox(width: 13.w),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            song.title,
+                            style: TextStyle(
+                              color: textColor,
+                              fontSize: 16.sp,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          SizedBox(height: 4.h),
+                          Text(
+                            artist == '<unknown>' ? 'Unknown Artist' : artist,
+                            style: TextStyle(color: subColor, fontSize: 11.sp),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        AudioController.instance.toggleLike(songId);
+                      },
+                      icon: Icon(
+                        isLiked ? Icons.favorite : Icons.favorite_border,
+                        color: isLiked ? Colors.red : textColor,
+                      ),
+                    ),
+                  ],
+                ),
 
-              SizedBox(height: 10.h),
-            ],
+                SizedBox(height: 18.h),
+                Divider(color: dividerColor, thickness: 1),
+                SizedBox(height: 14.h),
+
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    _buildActionBox(
+                      Icons.edit_outlined,
+                      'Rename',
+                      actionBoxBg: actionBoxBg,
+                      textColor: textColor,
+                      onTap: () => _showRenameDialog(context),
+                    ),
+                    SizedBox(width: 10.w),
+                    _buildActionBox(
+                      Icons.playlist_add_rounded,
+                      'Add to playlist',
+                      actionBoxBg: actionBoxBg,
+                      textColor: textColor,
+                      onTap: () {
+                        Navigator.pop(context);
+                        PlaylistSelectorDialog.show(context, songId);
+                      },
+                    ),
+                  ],
+                ),
+
+                SizedBox(height: 14.h),
+                Divider(color: dividerColor, thickness: 1),
+
+                _buildListTile(
+                  Icons.share_outlined,
+                  'Share',
+                  iconColor: textColor,
+                  textColor: textColor,
+                  onTap: () => _shareAudio(context),
+                ),
+                _buildListTile(
+                  Icons.info_outline,
+                  'Details',
+                  iconColor: textColor,
+                  textColor: textColor,
+                  onTap: () => _showDetailsDialog(context, song),
+                ),
+                _buildListTile(
+                  Icons.visibility_off_outlined,
+                  'Hide from library',
+                  textColor: const Color(0xFFD85D5D),
+                  iconColor: const Color(0xFFD85D5D),
+                  onTap: () {
+                    AudioController.instance.hideSongFromLibrary(songId);
+                    Navigator.pop(context);
+                    Fluttertoast.showToast(msg: 'Hidden from library');
+                  },
+                ),
+
+                SizedBox(height: 6.h),
+              ],
+            ),
           ),
         );
       },
     );
   }
 
-  Widget _buildArtwork(LocalSongModel song) {
-    if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      return _buildImageFromPath(song.artworkUrl!);
-    }
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      return _buildImageFromPath(imageUrl!);
-    }
-    return _buildLocalArtwork();
-  }
-
-  Widget _buildImageFromPath(String path) {
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-      return Image.network(
-        path,
-        fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => _buildLocalArtwork(),
-      );
-    } else {
-      final file = File(path);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => _buildLocalArtwork(),
-        );
-      }
-      return _buildLocalArtwork();
-    }
-  }
-
-  Widget _buildLocalArtwork() {
+  Widget _buildLocalArtwork(Color iconColor) {
     return QueryArtworkWidget(
       id: songId,
       type: ArtworkType.AUDIO,
-      nullArtworkWidget: const Icon(Icons.music_note, color: Colors.white),
+      nullArtworkWidget: Icon(Icons.music_note, color: iconColor),
     );
   }
 
   Widget _buildActionBox(
     IconData icon,
     String label, {
+    required Color actionBoxBg,
+    required Color textColor,
     required VoidCallback onTap,
   }) {
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 16),
+          padding: EdgeInsets.symmetric(vertical: 14.h),
           decoration: BoxDecoration(
-            color: const Color(0xFF303030),
-            borderRadius: BorderRadius.circular(12),
+            color: actionBoxBg,
+            borderRadius: BorderRadius.circular(12.r),
           ),
           child: Column(
             children: [
-              Icon(icon, color: Colors.white, size: 26.sp),
-              SizedBox(height: 8.h),
+              Icon(icon, color: textColor, size: 24.sp),
+              SizedBox(height: 6.h),
               Text(
                 label,
-                style: TextStyle(color: Colors.white, fontSize: 12.sp),
+                style: TextStyle(color: textColor, fontSize: 12.sp),
                 textAlign: TextAlign.center,
               ),
             ],
@@ -442,22 +400,18 @@ class SongOptionsWidget extends ConsumerWidget {
   Widget _buildListTile(
     IconData icon,
     String title, {
-    Color iconColor = Colors.grey,
-    Color textColor = Colors.white,
+    required Color iconColor,
+    required Color textColor,
     VoidCallback? onTap,
   }) {
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(
-        icon,
-        color: iconColor == Colors.grey ? Colors.grey[400] : iconColor,
-        size: 26.sp,
-      ),
+      leading: Icon(icon, color: iconColor, size: 22.sp),
       title: Text(
         title,
         style: TextStyle(
           color: textColor,
-          fontSize: 16.sp,
+          fontSize: 15.sp,
           fontWeight: FontWeight.w500,
         ),
       ),

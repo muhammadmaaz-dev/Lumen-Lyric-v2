@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fluttertoast/fluttertoast.dart';
-import 'package:musicapp/models/playlist_model.dart';
 import 'package:musicapp/provider/playlist_provider.dart';
 
 class PlaylistDialog extends StatefulWidget {
@@ -79,15 +78,13 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
 
     return Dialog(
       backgroundColor: backgroundColor,
-      // ✅ Removed const because .r is calculated at runtime
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
       child: Padding(
-        padding: EdgeInsets.all(22.r), // ✅ Removed const
+        padding: EdgeInsets.all(22.r),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Title
             Text(
               widget.isEditing ? 'Edit Playlist' : 'Create Playlist',
               style: TextStyle(
@@ -97,9 +94,7 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
               ),
               textAlign: TextAlign.center,
             ),
-
-            SizedBox(height: 24.h), // ✅ Removed const
-            // Text Field
+            SizedBox(height: 24.h),
             TextField(
               controller: _controller,
               focusNode: _focusNode,
@@ -127,7 +122,6 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
                   borderRadius: BorderRadius.circular(12.r),
                   borderSide: BorderSide(color: errorColor!),
                 ),
-                // ✅ FIXED: Removed 'const' here which caused the build error
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: 14.w,
                   vertical: 12.h,
@@ -141,13 +135,9 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
               onSubmitted: (_) => _validateAndSubmit(),
               textInputAction: TextInputAction.done,
             ),
-
             SizedBox(height: 24.h),
-
-            // Buttons Row
             Row(
               children: [
-                // Cancel Button
                 Expanded(
                   child: TextButton(
                     onPressed: () => Navigator.of(context).pop(),
@@ -167,10 +157,7 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
                     ),
                   ),
                 ),
-
                 SizedBox(width: 12.w),
-
-                // Create/Save Button
                 Expanded(
                   child: ElevatedButton(
                     onPressed: _validateAndSubmit,
@@ -202,7 +189,6 @@ class _PlaylistDialogState extends State<PlaylistDialog> {
   }
 }
 
-/// A confirmation dialog for deleting playlists.
 class DeletePlaylistDialog extends StatelessWidget {
   final String playlistName;
 
@@ -233,25 +219,19 @@ class DeletePlaylistDialog extends StatelessWidget {
 
     return Dialog(
       backgroundColor: backgroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18.r),
-      ), // ✅ Removed const
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18.r)),
       child: Padding(
-        padding: EdgeInsets.all(22.r), // ✅ Removed const
+        padding: EdgeInsets.all(22.r),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Warning Icon
             Icon(
               Icons.warning_amber_rounded,
               size: 44.sp,
               color: Colors.orange[400],
             ),
-
             SizedBox(height: 16.h),
-
-            // Title
             Text(
               'Delete Playlist?',
               style: TextStyle(
@@ -261,19 +241,13 @@ class DeletePlaylistDialog extends StatelessWidget {
               ),
               textAlign: TextAlign.center,
             ),
-
             SizedBox(height: 12.h),
-
-            // Subtitle
             Text(
               'Are you sure you want to delete "$playlistName"? This action cannot be undone.',
               style: TextStyle(fontSize: 12.sp, color: subtitleColor),
               textAlign: TextAlign.center,
             ),
-
             SizedBox(height: 24.h),
-
-            // Buttons Row
             Row(
               children: [
                 Expanded(
@@ -323,17 +297,45 @@ class DeletePlaylistDialog extends StatelessWidget {
   }
 }
 
-/// Dialog to select an EXISTING playlist only
+/// Dialog to add a local song or local video to an existing or newly created playlist.
 class PlaylistSelectorDialog extends ConsumerWidget {
-  final int songId;
+  final int? songId;
+  final String? videoId;
 
-  const PlaylistSelectorDialog({super.key, required this.songId});
+  const PlaylistSelectorDialog({super.key, this.songId, this.videoId})
+    : assert(songId != null || videoId != null);
 
   static Future<void> show(BuildContext context, int songId) {
     return showDialog(
       context: context,
       builder: (context) => PlaylistSelectorDialog(songId: songId),
     );
+  }
+
+  static Future<void> showForVideo(BuildContext context, String videoId) {
+    return showDialog(
+      context: context,
+      builder: (context) => PlaylistSelectorDialog(videoId: videoId),
+    );
+  }
+
+  Future<void> _createAndAdd(BuildContext context, WidgetRef ref) async {
+    final name = await PlaylistDialog.show(context: context);
+    if (name == null || name.isEmpty) return;
+
+    final notifier = ref.read(playlistProvider.notifier);
+    final created = await notifier.createPlaylist(name);
+
+    if (songId != null) {
+      await notifier.addSongToPlaylist(created.id, songId!);
+    } else if (videoId != null) {
+      await notifier.addVideoToPlaylist(created.id, videoId!);
+    }
+
+    if (context.mounted) {
+      Navigator.pop(context);
+      Fluttertoast.showToast(msg: 'Added to "${created.name}"');
+    }
   }
 
   @override
@@ -345,15 +347,13 @@ class PlaylistSelectorDialog extends ConsumerWidget {
         ? const Color(0xff1a1a1a)
         : Colors.white;
     final textColor = isDarkTheme ? Colors.white : Colors.black;
-    final itemColor = isDarkTheme ? Colors.grey[800] : Colors.grey[100];
+    final itemColor = isDarkTheme ? Colors.grey[850] : Colors.grey[100];
 
     return Dialog(
       backgroundColor: backgroundColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20.r),
-      ), // ✅ Removed const
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20.r)),
       child: Padding(
-        padding: EdgeInsets.all(20.r), // ✅ Removed const
+        padding: EdgeInsets.all(20.r),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -361,41 +361,68 @@ class PlaylistSelectorDialog extends ConsumerWidget {
             Text(
               'Add to Playlist',
               style: TextStyle(
-                fontSize: 20.sp,
+                fontSize: 19.sp,
                 fontWeight: FontWeight.bold,
                 color: textColor,
               ),
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: 20.h),
+            SizedBox(height: 16.h),
 
-            // Existing Playlists List
+            // Create new playlist shortcut
+            InkWell(
+              onTap: () => _createAndAdd(context, ref),
+              borderRadius: BorderRadius.circular(12.r),
+              child: Container(
+                padding: EdgeInsets.symmetric(vertical: 12.h, horizontal: 14.w),
+                decoration: BoxDecoration(
+                  color: isDarkTheme ? Colors.white : Colors.black,
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.add_rounded,
+                      color: isDarkTheme ? Colors.black : Colors.white,
+                      size: 20.sp,
+                    ),
+                    SizedBox(width: 6.w),
+                    Text(
+                      'New Playlist',
+                      style: TextStyle(
+                        color: isDarkTheme ? Colors.black : Colors.white,
+                        fontSize: 14.sp,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            SizedBox(height: 14.h),
+
             Flexible(
-              child: SizedBox(
-                height: 200.h,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: 220.h),
                 child: playlists.isEmpty
-                    ? Center(
+                    ? Padding(
+                        padding: EdgeInsets.symmetric(vertical: 28.h),
                         child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              Icons.playlist_remove,
-                              size: 40.sp,
+                              Icons.queue_music_rounded,
+                              size: 38.sp,
                               color: Colors.grey,
                             ),
                             SizedBox(height: 8.h),
                             Text(
-                              "No playlists found",
+                              'No playlists yet',
                               style: TextStyle(
                                 color: Colors.grey,
-                                fontSize: 14.sp,
-                              ),
-                            ),
-                            Text(
-                              "Create one from setting first",
-                              style: TextStyle(
-                                color: Colors.grey[600],
-                                fontSize: 10.sp,
+                                fontSize: 13.sp,
                               ),
                             ),
                           ],
@@ -407,22 +434,28 @@ class PlaylistSelectorDialog extends ConsumerWidget {
                         separatorBuilder: (_, __) => SizedBox(height: 8.h),
                         itemBuilder: (context, index) {
                           final playlist = playlists[index];
-                          final alreadyInPlaylist = playlist.songIds.contains(
-                            songId,
-                          );
+                          final alreadyInPlaylist = songId != null
+                              ? playlist.songIds.contains(songId)
+                              : playlist.videoIds.contains(videoId);
 
                           return InkWell(
                             onTap: () async {
                               if (alreadyInPlaylist) {
                                 Fluttertoast.showToast(
-                                  msg: 'Already in playlist',
+                                  msg: 'Already in "${playlist.name}"',
                                 );
                                 return;
                               }
 
-                              await ref
-                                  .read(playlistProvider.notifier)
-                                  .addSongToPlaylist(playlist.id, songId);
+                              if (songId != null) {
+                                await ref
+                                    .read(playlistProvider.notifier)
+                                    .addSongToPlaylist(playlist.id, songId!);
+                              } else if (videoId != null) {
+                                await ref
+                                    .read(playlistProvider.notifier)
+                                    .addVideoToPlaylist(playlist.id, videoId!);
+                              }
 
                               if (context.mounted) {
                                 Navigator.pop(context);
@@ -435,7 +468,7 @@ class PlaylistSelectorDialog extends ConsumerWidget {
                             child: Container(
                               padding: EdgeInsets.symmetric(
                                 vertical: 12.h,
-                                horizontal: 16.w,
+                                horizontal: 14.w,
                               ),
                               decoration: BoxDecoration(
                                 color: itemColor,
@@ -445,20 +478,33 @@ class PlaylistSelectorDialog extends ConsumerWidget {
                                 children: [
                                   Icon(
                                     Icons.queue_music_rounded,
-                                    color: textColor.withOpacity(0.7),
+                                    color: textColor.withValues(alpha: 0.7),
                                     size: 22.sp,
                                   ),
                                   SizedBox(width: 12.w),
                                   Expanded(
-                                    child: Text(
-                                      playlist.name,
-                                      style: TextStyle(
-                                        color: textColor,
-                                        fontSize: 16.sp,
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          playlist.name,
+                                          style: TextStyle(
+                                            color: textColor,
+                                            fontSize: 15.sp,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                        Text(
+                                          playlist.itemCountLabel,
+                                          style: TextStyle(
+                                            color: Colors.grey,
+                                            fontSize: 11.sp,
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                                   if (alreadyInPlaylist)
@@ -476,13 +522,12 @@ class PlaylistSelectorDialog extends ConsumerWidget {
               ),
             ),
 
-            SizedBox(height: 16.h),
+            SizedBox(height: 12.h),
 
-            // Cancel Button
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(
-                "Cancel",
+                'Cancel',
                 style: TextStyle(color: Colors.grey, fontSize: 14.sp),
               ),
             ),

@@ -404,36 +404,18 @@ class _LikedSongsScreenState extends State<LikedSongsScreen> {
     LocalSongModel song,
     Color miniPlayerTextColor,
   ) {
-    // 1. Check if artworkUrl exists (for downloaded songs)
     if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      final artworkPath = song.artworkUrl!;
-
-      // Check if it's a local file or network URL
-      if (artworkPath.startsWith('http://') ||
-          artworkPath.startsWith('https://')) {
-        return Image.network(
-          artworkPath,
+      final file = File(song.artworkUrl!);
+      if (file.existsSync()) {
+        return Image.file(
+          file,
           fit: BoxFit.cover,
           errorBuilder: (context, error, stackTrace) {
             return _buildDefaultArtwork(song, miniPlayerTextColor);
           },
         );
-      } else {
-        // Local file path
-        final file = File(artworkPath);
-        if (file.existsSync()) {
-          return Image.file(
-            file,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              return _buildDefaultArtwork(song, miniPlayerTextColor);
-            },
-          );
-        }
       }
     }
-
-    // 2. Fallback to local artwork
     return _buildDefaultArtwork(song, miniPlayerTextColor);
   }
 

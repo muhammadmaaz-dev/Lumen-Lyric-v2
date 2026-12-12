@@ -16,6 +16,13 @@ subprojects {
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 subprojects {
+    plugins.withId("com.android.library") {
+        val android = extensions.getByName("android") as com.android.build.gradle.LibraryExtension
+        if (android.namespace == null) {
+            android.namespace = project.group.toString().ifEmpty { "com.example.${project.name.replace('-', '_')}" }
+        }
+    }
+
     val configureAndroid = {
         if (project.plugins.hasPlugin("com.android.library") || project.plugins.hasPlugin("com.android.application")) {
             val android = project.extensions.getByName("android") as com.android.build.gradle.BaseExtension
@@ -35,8 +42,8 @@ subprojects {
     }
 
     tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-        kotlinOptions {
-            jvmTarget = "17"
+        compilerOptions {
+            jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
     }
 }

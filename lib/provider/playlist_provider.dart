@@ -11,7 +11,6 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     _loadPlaylists();
   }
 
-  // Load playlists from SharedPreferences
   Future<void> _loadPlaylists() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -19,26 +18,25 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
 
       if (jsonString != null) {
         final List<dynamic> jsonList = jsonDecode(jsonString);
-        state = jsonList.map((json) => PlaylistModel.fromJson(json)).toList();
+        state = jsonList
+            .map((json) => PlaylistModel.fromJson(json as Map<String, dynamic>))
+            .toList();
       }
-    } catch (e) {
-      // If there's an error loading, start with empty list
+    } catch (_) {
       state = [];
     }
   }
 
-  // Save playlists to SharedPreferences
   Future<void> _savePlaylists() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final jsonList = state.map((playlist) => playlist.toJson()).toList();
       await prefs.setString(_storageKey, jsonEncode(jsonList));
-    } catch (e) {
+    } catch (_) {
       // Handle save error silently
     }
   }
 
-  // Create a new playlist
   Future<PlaylistModel> createPlaylist(String name) async {
     final newPlaylist = PlaylistModel.create(name: name);
     state = [...state, newPlaylist];
@@ -46,7 +44,6 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     return newPlaylist;
   }
 
-  // Update playlist name
   Future<void> updatePlaylistName(String playlistId, String newName) async {
     state = state.map((playlist) {
       if (playlist.id == playlistId) {
@@ -57,17 +54,14 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     await _savePlaylists();
   }
 
-  // Delete a playlist
   Future<void> deletePlaylist(String playlistId) async {
     state = state.where((playlist) => playlist.id != playlistId).toList();
     await _savePlaylists();
   }
 
-  // Add a song to playlist
   Future<void> addSongToPlaylist(String playlistId, int songId) async {
     state = state.map((playlist) {
       if (playlist.id == playlistId) {
-        // Don't add duplicates
         if (!playlist.songIds.contains(songId)) {
           return playlist.copyWith(songIds: [...playlist.songIds, songId]);
         }
@@ -77,7 +71,6 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     await _savePlaylists();
   }
 
-  // Add multiple songs to playlist
   Future<void> addSongsToPlaylist(String playlistId, List<int> songIds) async {
     state = state.map((playlist) {
       if (playlist.id == playlistId) {
@@ -90,7 +83,6 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     await _savePlaylists();
   }
 
-  // Remove a song from playlist
   Future<void> removeSongFromPlaylist(String playlistId, int songId) async {
     state = state.map((playlist) {
       if (playlist.id == playlistId) {
@@ -103,26 +95,66 @@ class PlaylistNotifier extends StateNotifier<List<PlaylistModel>> {
     await _savePlaylists();
   }
 
-  // Get playlist by ID
+  Future<void> addVideoToPlaylist(String playlistId, String videoId) async {
+    state = state.map((playlist) {
+      if (playlist.id == playlistId) {
+        if (!playlist.videoIds.contains(videoId)) {
+          return playlist.copyWith(videoIds: [...playlist.videoIds, videoId]);
+        }
+      }
+      return playlist;
+    }).toList();
+    await _savePlaylists();
+  }
+
+  Future<void> addVideosToPlaylist(
+    String playlistId,
+    List<String> videoIds,
+  ) async {
+    state = state.map((playlist) {
+      if (playlist.id == playlistId) {
+        final existing = Set<String>.from(playlist.videoIds);
+        final additions = videoIds.where((id) => !existing.contains(id));
+        return playlist.copyWith(
+          videoIds: [...playlist.videoIds, ...additions],
+        );
+      }
+      return playlist;
+    }).toList();
+    await _savePlaylists();
+  }
+
+  Future<void> removeVideoFromPlaylist(
+    String playlistId,
+    String videoId,
+  ) async {
+    state = state.map((playlist) {
+      if (playlist.id == playlistId) {
+        return playlist.copyWith(
+          videoIds: playlist.videoIds.where((id) => id != videoId).toList(),
+        );
+      }
+      return playlist;
+    }).toList();
+    await _savePlaylists();
+  }
+
   PlaylistModel? getPlaylistById(String playlistId) {
     try {
       return state.firstWhere((playlist) => playlist.id == playlistId);
-    } catch (e) {
+    } catch (_) {
       return null;
     }
   }
 }
 
-// Main playlist provider
 final playlistProvider =
     StateNotifierProvider<PlaylistNotifier, List<PlaylistModel>>((ref) {
       return PlaylistNotifier();
     });
 
-// Provider to get a specific playlist by ID
 final playlistByIdProvider = Provider.family<PlaylistModel?, String>((ref, id) {
   final playlists = ref.watch(playlistProvider);
-  // Use where + firstOrNull pattern to avoid exception when playlist is deleted
   final matches = playlists.where((playlist) => playlist.id == id);
   return matches.isEmpty ? null : matches.first;
 });
