@@ -1,8 +1,69 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicapp/models/local_video_model.dart';
 import 'package:musicapp/models/playlist_model.dart';
 import 'package:musicapp/provider/home_provider.dart';
+import 'package:photo_manager/photo_manager.dart';
+
+LocalVideoModel _fakeMedia({
+  required String id,
+  required LocalMediaType type,
+  required DateTime date,
+}) {
+  return LocalVideoModel(
+    id: id,
+    title: id,
+    folderName: 'Camera',
+    type: type,
+    durationMs: type == LocalMediaType.video ? 15000 : 0,
+    width: 1920,
+    height: 1080,
+    dateAdded: date,
+    dateModified: date,
+    asset: AssetEntity(
+      id: id,
+      typeInt: type == LocalMediaType.video ? 2 : 1,
+      width: 1920,
+      height: 1080,
+    ),
+  );
+}
 
 void main() {
+  group('Media date grouping & formatting', () {
+    final now = DateTime(2026, 12, 13, 16, 0);
+
+    test('formats Today, Yesterday, same-year and prior-year dates', () {
+      expect(formatMediaSectionDate(DateTime(2026, 12, 13, 9, 0), now: now), 'Today');
+      expect(formatMediaSectionDate(DateTime(2026, 12, 12, 22, 0), now: now), 'Yesterday');
+      expect(formatMediaSectionDate(DateTime(2026, 12, 11, 14, 0), now: now), '11 Dec');
+      expect(formatMediaSectionDate(DateTime(2026, 11, 28, 10, 0), now: now), '28 Nov');
+      expect(formatMediaSectionDate(DateTime(2025, 12, 11, 10, 0), now: now), '11 Dec 2025');
+    });
+
+    test('groups items newest-first and computes dynamic count summaries', () {
+      final items = [
+        _fakeMedia(id: 'old', type: LocalMediaType.photo, date: DateTime(2025, 12, 11, 8, 0)),
+        _fakeMedia(id: 'today_vid', type: LocalMediaType.video, date: DateTime(2026, 12, 13, 15, 0)),
+        _fakeMedia(id: 'yest_pic', type: LocalMediaType.photo, date: DateTime(2026, 12, 12, 11, 0)),
+        _fakeMedia(id: 'today_pic_1', type: LocalMediaType.photo, date: DateTime(2026, 12, 13, 12, 0)),
+        _fakeMedia(id: 'today_pic_2', type: LocalMediaType.photo, date: DateTime(2026, 12, 13, 10, 0)),
+      ];
+
+      final sections = groupMediaByDate(items, now: now);
+      expect(sections.length, 3);
+
+      expect(sections[0].title, 'Today');
+      expect(sections[0].items.map((e) => e.id).toList(), ['today_vid', 'today_pic_1', 'today_pic_2']);
+      expect(sections[0].countSummary, '1 video, 2 photos');
+
+      expect(sections[1].title, 'Yesterday');
+      expect(sections[1].countSummary, '1 photo');
+
+      expect(sections[2].title, '11 Dec 2025');
+      expect(sections[2].countSummary, '1 photo');
+    });
+  });
+
   group('HomeNotifier Videos & Photos independent toggles', () {
     test('defaults to both Videos and Photos active', () {
       final notifier = HomeNotifier();

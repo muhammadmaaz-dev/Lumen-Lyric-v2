@@ -11,6 +11,7 @@ import 'package:musicapp/provider/theme_provider.dart';
 import 'package:musicapp/services/song_cache_service.dart';
 import 'package:musicapp/services/storage_permission_service.dart';
 import 'package:musicapp/utils/slide_route.dart';
+import 'package:musicapp/widgets/antigravity/antigravity_widgets.dart';
 import 'package:musicapp/widgets/setting_tile.dart';
 
 class SettingScreen extends ConsumerWidget {
@@ -22,18 +23,18 @@ class SettingScreen extends ConsumerWidget {
     String currentName,
   ) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final textColor = isDark ? Colors.white : Colors.black;
     final controller = TextEditingController(text: currentName);
 
     final newName = await showDialog<String>(
       context: context,
       builder: (dialogContext) => Dialog(
-        backgroundColor: bgColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: Padding(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: GlassSurface(
+          borderRadius: 24.r,
+          enableBlur: true,
+          blurSigma: 20,
           padding: EdgeInsets.all(22.r),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -45,7 +46,7 @@ class SettingScreen extends ConsumerWidget {
                 style: TextStyle(
                   color: textColor,
                   fontSize: 18.sp,
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
               SizedBox(height: 18.h),
@@ -57,9 +58,11 @@ class SettingScreen extends ConsumerWidget {
                   hintText: 'Enter your name',
                   hintStyle: const TextStyle(color: Colors.grey),
                   filled: true,
-                  fillColor: isDark ? Colors.grey[900] : Colors.grey[100],
+                  fillColor: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.05),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12.r),
+                    borderRadius: BorderRadius.circular(14.r),
                     borderSide: BorderSide.none,
                   ),
                   contentPadding: EdgeInsets.symmetric(
@@ -77,11 +80,11 @@ class SettingScreen extends ConsumerWidget {
                       onPressed: () => Navigator.pop(dialogContext),
                       style: TextButton.styleFrom(
                         backgroundColor: isDark
-                            ? Colors.grey[800]
-                            : Colors.grey[200],
+                            ? Colors.white.withValues(alpha: 0.08)
+                            : Colors.black.withValues(alpha: 0.06),
                         padding: EdgeInsets.symmetric(vertical: 12.h),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12.r),
+                          borderRadius: BorderRadius.circular(14.r),
                         ),
                       ),
                       child: Text(
@@ -103,13 +106,13 @@ class SettingScreen extends ConsumerWidget {
                         foregroundColor: isDark ? Colors.black : Colors.white,
                         padding: EdgeInsets.symmetric(vertical: 12.h),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12.r),
+                          borderRadius: BorderRadius.circular(14.r),
                         ),
                         elevation: 0,
                       ),
                       child: const Text(
                         'Save',
-                        style: TextStyle(fontWeight: FontWeight.w600),
+                        style: TextStyle(fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),
@@ -171,18 +174,18 @@ class SettingScreen extends ConsumerWidget {
     String? subtitle,
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bgColor = isDark ? const Color(0xFF1A1A1A) : Colors.white;
     final textColor = isDark ? Colors.white : Colors.black;
-    final subColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
+    final subColor = isDark ? Colors.white60 : Colors.black54;
 
     showDialog(
       context: context,
       builder: (dialogContext) => Dialog(
-        backgroundColor: bgColor,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20.r),
-        ),
-        child: Padding(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        child: GlassSurface(
+          borderRadius: 24.r,
+          enableBlur: true,
+          blurSigma: 20,
           padding: EdgeInsets.all(22.r),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -231,13 +234,13 @@ class SettingScreen extends ConsumerWidget {
                     foregroundColor: isDark ? Colors.black : Colors.white,
                     padding: EdgeInsets.symmetric(vertical: 12.h),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12.r),
+                      borderRadius: BorderRadius.circular(14.r),
                     ),
                     elevation: 0,
                   ),
                   child: const Text(
                     'Done',
-                    style: TextStyle(fontWeight: FontWeight.w600),
+                    style: TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
               ),
@@ -252,299 +255,328 @@ class SettingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profileImage = ref.watch(profileImageProvider);
     final userName = ref.watch(userNameProvider);
-
     final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDarkTheme
-        ? const Color(0xff000000)
-        : const Color(0xfff3f4f6);
-    final cardColor = isDarkTheme
-        ? const Color(0xff1a1a1a)
-        : const Color(0xffffffff);
     final textColor = isDarkTheme ? Colors.white : Colors.black;
-    final avatarBgColor = isDarkTheme
-        ? const Color(0xff3a3a3c)
-        : const Color(0xffffffff);
-    final dividerColor = isDarkTheme ? Colors.grey[800] : Colors.grey[300];
+    final subColor = isDarkTheme ? Colors.white60 : Colors.black54;
+    final dividerColor = isDarkTheme
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.07);
 
     return Scaffold(
-      backgroundColor: backgroundColor,
-      body: RepaintBoundary(
-        child: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                backgroundColor: backgroundColor,
-                surfaceTintColor: Colors.transparent,
-                elevation: 0,
-                pinned: true,
-                floating: true,
-                expandedHeight: 70.h,
-                flexibleSpace: Container(
-                  color: backgroundColor,
-                  child: FlexibleSpaceBar(
-                    titlePadding: EdgeInsets.only(left: 18.w, bottom: 14.h),
-                    title: Text(
+      backgroundColor: Colors.transparent,
+      body: AntigravityBackdrop(
+        child: RepaintBoundary(
+          child: SafeArea(
+            bottom: false,
+            child: CustomScrollView(
+              physics: const BouncingScrollPhysics(),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(18.w, 12.h, 18.w, 0),
+                    child: Text(
                       'Settings',
                       style: TextStyle(
                         color: textColor,
-                        fontSize: 19.sp,
-                        fontWeight: FontWeight.w600,
+                        fontSize: 27.sp,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -0.5,
                       ),
                     ),
                   ),
                 ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.all(13.r),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(height: 9.h),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 16.w),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SizedBox(height: 22.h),
 
-                      // Profile Header
-                      Center(
-                        child: GestureDetector(
-                          onTap: () =>
-                              _showEditNameDialog(context, ref, userName),
-                          child: Column(
+                        // Spatial Floating Profile Hero
+                        Center(
+                          child: AntigravityPressable(
+                            enableHaptics: true,
+                            pressedScale: 0.96,
+                            onTap: () =>
+                                _showEditNameDialog(context, ref, userName),
+                            child: Column(
+                              children: [
+                                Container(
+                                  padding: EdgeInsets.all(4.r),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: isDarkTheme
+                                          ? Colors.white.withValues(alpha: 0.22)
+                                          : Colors.black.withValues(alpha: 0.12),
+                                      width: 1.5,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: isDarkTheme
+                                            ? Colors.white.withValues(
+                                                alpha: 0.09,
+                                              )
+                                            : Colors.black.withValues(
+                                                alpha: 0.10,
+                                              ),
+                                        blurRadius: 32,
+                                        spreadRadius: 2,
+                                      ),
+                                    ],
+                                  ),
+                                  child: Container(
+                                    width: 100.w,
+                                    height: 100.w,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      image: DecorationImage(
+                                        image: AssetImage(profileImage),
+                                        fit: BoxFit.cover,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(height: 14.h),
+                                Text(
+                                  userName,
+                                  style: TextStyle(
+                                    fontSize: 22.sp,
+                                    fontWeight: FontWeight.w900,
+                                    letterSpacing: -0.3,
+                                    color: textColor,
+                                  ),
+                                ),
+                                SizedBox(height: 6.h),
+                                GlassSurface(
+                                  borderRadius: 16.r,
+                                  elevated: false,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 12.w,
+                                    vertical: 5.h,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.edit_outlined,
+                                        size: 13.sp,
+                                        color: subColor,
+                                      ),
+                                      SizedBox(width: 5.w),
+                                      Text(
+                                        'Edit Profile',
+                                        style: TextStyle(
+                                          fontSize: 11.sp,
+                                          fontWeight: FontWeight.w600,
+                                          color: subColor,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                        SizedBox(height: 28.h),
+
+                        // Appearance
+                        _buildSectionLabel('Appearance', subColor),
+                        SizedBox(height: 10.h),
+                        GlassSurface(
+                          borderRadius: 18.r,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 14.w,
+                            vertical: 6.h,
+                          ),
+                          child: Row(
                             children: [
                               Container(
-                                width: 106.w,
-                                height: 106.w,
+                                width: 34.w,
+                                height: 34.w,
                                 decoration: BoxDecoration(
-                                  color: avatarBgColor,
-                                  shape: BoxShape.circle,
-                                  image: DecorationImage(
-                                    image: AssetImage(profileImage),
-                                    fit: BoxFit.cover,
+                                  color: isDarkTheme
+                                      ? Colors.white.withValues(alpha: 0.08)
+                                      : Colors.black.withValues(alpha: 0.055),
+                                  borderRadius: BorderRadius.circular(10.r),
+                                ),
+                                child: Icon(
+                                  Icons.dark_mode_rounded,
+                                  size: 19.sp,
+                                  color: textColor,
+                                ),
+                              ),
+                              SizedBox(width: 14.w),
+                              Expanded(
+                                child: Text(
+                                  'Dark Theme',
+                                  style: TextStyle(
+                                    fontSize: 14.sp,
+                                    fontWeight: FontWeight.w600,
+                                    color: textColor,
                                   ),
                                 ),
                               ),
-                              SizedBox(height: 14.h),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    userName,
-                                    style: TextStyle(
-                                      fontSize: 21.sp,
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
-                                    ),
-                                  ),
-                                  SizedBox(width: 6.w),
-                                  Icon(
-                                    Icons.edit_outlined,
-                                    size: 16.sp,
-                                    color: textColor.withValues(alpha: 0.45),
-                                  ),
-                                ],
-                              ),
-                              SizedBox(height: 4.h),
+                              _DarkModeToggle(isDarkTheme: isDarkTheme),
                             ],
                           ),
                         ),
-                      ),
 
-                      SizedBox(height: 26.h),
+                        SizedBox(height: 22.h),
 
-                      // Appearance
-                      Text(
-                        'Appearance',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w600,
-                          color: textColor,
-                        ),
-                      ),
-                      SizedBox(height: 11.h),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(14.r),
-                        ),
-                        child: ListTile(
-                          leading: Icon(Icons.dark_mode, color: textColor),
-                          title: Text(
-                            'Dark Theme',
-                            style: TextStyle(
-                              fontSize: 14.sp,
-                              fontWeight: FontWeight.w500,
-                              color: textColor,
-                            ),
+                        // Library & Activity
+                        _buildSectionLabel('Library & Activity', subColor),
+                        SizedBox(height: 10.h),
+                        GlassSurface(
+                          borderRadius: 18.r,
+                          child: Column(
+                            children: [
+                              SettingsTile(
+                                icon: Icons.favorite_border_rounded,
+                                title: 'Liked Songs',
+                                onTap: () {
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push(
+                                        SlideRightToLeftRoute(
+                                          page: const LikedSongsScreen(),
+                                        ),
+                                      );
+                                },
+                                isDarkTheme: isDarkTheme,
+                                textColor: textColor,
+                              ),
+                              Divider(
+                                height: 1,
+                                color: dividerColor,
+                                indent: 62.w,
+                                endIndent: 14.w,
+                              ),
+                              SettingsTile(
+                                icon: Icons.queue_music_rounded,
+                                title: 'Playlists',
+                                onTap: () {
+                                  Navigator.of(context, rootNavigator: true)
+                                      .push(
+                                        SlideRightToLeftRoute(
+                                          page: const PlaylistsScreen(),
+                                        ),
+                                      );
+                                },
+                                isDarkTheme: isDarkTheme,
+                                isLast: true,
+                                textColor: textColor,
+                              ),
+                            ],
                           ),
-                          trailing: _DarkModeToggle(isDarkTheme: isDarkTheme),
-                          visualDensity: VisualDensity.compact,
                         ),
-                      ),
 
-                      SizedBox(height: 19.h),
+                        SizedBox(height: 22.h),
 
-                      // Library & Activity
-                      Text(
-                        'Library & Activity',
-                        style: TextStyle(
-                          fontSize: 14.sp,
-                          fontWeight: FontWeight.w600,
-                          color: textColor,
+                        // Privacy & Security
+                        _buildSectionLabel('Privacy & Security', subColor),
+                        SizedBox(height: 10.h),
+                        GlassSurface(
+                          borderRadius: 18.r,
+                          child: Column(
+                            children: [
+                              SettingsTile(
+                                icon: Icons.perm_media_outlined,
+                                title: 'Media Permissions',
+                                onTap: () => _managePermissions(context, ref),
+                                isDarkTheme: isDarkTheme,
+                                textColor: textColor,
+                              ),
+                              Divider(
+                                height: 1,
+                                color: dividerColor,
+                                indent: 62.w,
+                                endIndent: 14.w,
+                              ),
+                              SettingsTile(
+                                icon: Icons.refresh_rounded,
+                                title: 'Rescan Local Media',
+                                onTap: () => _rescanLocalMedia(ref),
+                                isDarkTheme: isDarkTheme,
+                                isLast: true,
+                                textColor: textColor,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      SizedBox(height: 11.h),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(14.r),
-                        ),
-                        child: Column(
-                          children: [
-                            SettingsTile(
-                              icon: Icons.favorite_border,
-                              title: 'Liked Songs',
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  SlideRightToLeftRoute(
-                                    page: const LikedSongsScreen(),
-                                  ),
-                                );
-                              },
-                              isDarkTheme: isDarkTheme,
-                              textColor: textColor,
-                            ),
-                            Divider(
-                              height: 0.9.h,
-                              color: dividerColor,
-                              indent: 10,
-                              endIndent: 10,
-                            ),
-                            SettingsTile(
-                              icon: Icons.queue_music,
-                              title: 'Playlists',
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  SlideRightToLeftRoute(
-                                    page: const PlaylistsScreen(),
-                                  ),
-                                );
-                              },
-                              isDarkTheme: isDarkTheme,
-                              isLast: true,
-                              textColor: textColor,
-                            ),
-                          ],
-                        ),
-                      ),
 
-                      SizedBox(height: 22.h),
+                        SizedBox(height: 22.h),
 
-                      // Privacy & Security
-                      Text(
-                        'Privacy & Security',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w600,
-                          color: textColor,
-                        ),
-                      ),
-                      SizedBox(height: 12.h),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                        child: Column(
-                          children: [
-                            SettingsTile(
-                              icon: Icons.perm_media_outlined,
-                              title: 'Media Permissions',
-                              onTap: () => _managePermissions(context, ref),
-                              isDarkTheme: isDarkTheme,
-                              textColor: textColor,
-                            ),
-                            Divider(
-                              height: 0.9.h,
-                              color: dividerColor,
-                              indent: 10,
-                              endIndent: 10,
-                            ),
-                            SettingsTile(
-                              icon: Icons.refresh_rounded,
-                              title: 'Rescan Local Media',
-                              onTap: () => _rescanLocalMedia(ref),
-                              isDarkTheme: isDarkTheme,
-                              isLast: true,
-                              textColor: textColor,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      SizedBox(height: 22.h),
-
-                      // Support
-                      Text(
-                        'Support',
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: FontWeight.w600,
-                          color: textColor,
-                        ),
-                      ),
-                      SizedBox(height: 10.h),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(14.r),
-                        ),
-                        child: Column(
-                          children: [
-                            SettingsTile(
-                              icon: Icons.feedback_outlined,
-                              title: 'Feedback',
-                              onTap: () => _showInfoDialog(
-                                context,
+                        // Support
+                        _buildSectionLabel('Support', subColor),
+                        SizedBox(height: 10.h),
+                        GlassSurface(
+                          borderRadius: 18.r,
+                          child: Column(
+                            children: [
+                              SettingsTile(
+                                icon: Icons.feedback_outlined,
                                 title: 'Feedback',
-                                body:
-                                    'Lumen Lyric runs 100% offline on your device with no tracking or accounts. Share suggestions or bug reports through the Play Store listing.',
+                                onTap: () => _showInfoDialog(
+                                  context,
+                                  title: 'Feedback',
+                                  body:
+                                      'Lumen Lyric runs 100% offline on your device with no tracking or accounts. Share suggestions or bug reports through the Play Store listing.',
+                                ),
+                                isDarkTheme: isDarkTheme,
+                                textColor: textColor,
                               ),
-                              isDarkTheme: isDarkTheme,
-                              textColor: textColor,
-                            ),
-                            Divider(
-                              height: 0.9.h,
-                              color: dividerColor,
-                              indent: 10,
-                              endIndent: 10,
-                            ),
-                            SettingsTile(
-                              icon: Icons.info_outline,
-                              title: 'About App',
-                              onTap: () => _showInfoDialog(
-                                context,
-                                title: 'Lumen Lyric',
-                                subtitle: 'Version 1.0.0',
-                                showLogo: true,
-                                body:
-                                    'A minimalist offline player for your local device videos and audio. All media stays privately on your device.',
+                              Divider(
+                                height: 1,
+                                color: dividerColor,
+                                indent: 62.w,
+                                endIndent: 14.w,
                               ),
-                              isDarkTheme: isDarkTheme,
-                              isLast: true,
-                              textColor: textColor,
-                            ),
-                          ],
+                              SettingsTile(
+                                icon: Icons.info_outline_rounded,
+                                title: 'About App',
+                                onTap: () => _showInfoDialog(
+                                  context,
+                                  title: 'Lumen Lyric',
+                                  subtitle: 'Version 1.0.0',
+                                  showLogo: true,
+                                  body:
+                                      'A minimalist offline player for your local device videos, photos, and audio. All media stays privately on your device.',
+                                ),
+                                isDarkTheme: isDarkTheme,
+                                isLast: true,
+                                textColor: textColor,
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
 
-                      SizedBox(height: 36.h),
-                    ],
+                        SizedBox(height: 160.h),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionLabel(String text, Color color) {
+    return Padding(
+      padding: EdgeInsets.only(left: 4.w),
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          fontSize: 11.sp,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.1,
+          color: color,
         ),
       ),
     );
@@ -581,9 +613,11 @@ class _DarkModeToggleState extends ConsumerState<_DarkModeToggle> {
   Widget build(BuildContext context) {
     return Switch(
       value: _localValue,
+      activeThumbColor: Colors.black,
+      activeTrackColor: Colors.white,
       onChanged: (value) async {
         setState(() => _localValue = value);
-        await Future.delayed(const Duration(milliseconds: 150));
+        await Future.delayed(const Duration(milliseconds: 120));
         if (!mounted) return;
         final notifier = ref.read(themeModeProvider.notifier);
         notifier.state = value ? ThemeMode.dark : ThemeMode.light;

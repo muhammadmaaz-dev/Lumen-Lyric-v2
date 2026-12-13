@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -191,13 +192,17 @@ class SongOptionsWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sheetBg = isDark ? const Color(0xFF1E1E1E) : Colors.white;
+    final sheetBg = isDark
+        ? const Color(0xFF141414).withValues(alpha: 0.86)
+        : Colors.white.withValues(alpha: 0.92);
     final actionBoxBg = isDark
-        ? const Color(0xFF303030)
-        : const Color(0xFFF0F0F0);
+        ? Colors.white.withValues(alpha: 0.08)
+        : Colors.black.withValues(alpha: 0.055);
     final textColor = isDark ? Colors.white : Colors.black;
-    final subColor = isDark ? Colors.grey[400]! : Colors.grey[600]!;
-    final dividerColor = isDark ? Colors.white12 : Colors.black12;
+    final subColor = isDark ? Colors.white60 : Colors.black54;
+    final dividerColor = isDark
+        ? Colors.white.withValues(alpha: 0.10)
+        : Colors.black.withValues(alpha: 0.08);
 
     return ValueListenableBuilder<List<LocalSongModel>>(
       valueListenable: AudioController.instance.songs,
@@ -218,12 +223,24 @@ class SongOptionsWidget extends ConsumerWidget {
 
         final isLiked = song.isLiked;
 
-        return Container(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
-          decoration: BoxDecoration(
-            color: sheetBg,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(22.r)),
-          ),
+        return ClipRRect(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26.r)),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Container(
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
+              decoration: BoxDecoration(
+                color: sheetBg,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(26.r)),
+                border: Border(
+                  top: BorderSide(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.16)
+                        : Colors.black.withValues(alpha: 0.08),
+                    width: 1,
+                  ),
+                ),
+              ),
           child: SafeArea(
             top: false,
             child: Column(
@@ -350,6 +367,8 @@ class SongOptionsWidget extends ConsumerWidget {
 
                 SizedBox(height: 6.h),
               ],
+            ),
+          ),
             ),
           ),
         );

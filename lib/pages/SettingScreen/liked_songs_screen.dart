@@ -1,14 +1,11 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:miniplayer/miniplayer.dart';
 import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/models/local_song_model.dart';
-import 'package:musicapp/pages/full_player.dart';
 import 'package:musicapp/widgets/bottom_sheet_lib.dart' show SongOptionsWidget;
 import 'package:musicapp/widgets/custom_text_field.dart';
+import 'package:musicapp/widgets/floating_mini_player.dart';
 import 'package:musicapp/widgets/song_tile.dart';
-import 'package:on_audio_query/on_audio_query.dart';
 
 class LikedSongsScreen extends StatefulWidget {
   const LikedSongsScreen({super.key});
@@ -18,9 +15,7 @@ class LikedSongsScreen extends StatefulWidget {
 }
 
 class _LikedSongsScreenState extends State<LikedSongsScreen> {
-  double get _playerMinHeight => 62.h;
   final TextEditingController _searchController = TextEditingController();
-  final MiniplayerController _miniplayerController = MiniplayerController();
   final controller = AudioController.instance;
   String _searchQuery = '';
 
@@ -211,225 +206,14 @@ class _LikedSongsScreenState extends State<LikedSongsScreen> {
             ],
           ),
 
-          // Mini Player with Miniplayer package
-          ValueListenableBuilder<int>(
-            valueListenable: controller.currentIndex,
-            builder: (context, currentIndex, child) {
-              if (currentIndex == -1) {
-                return const SizedBox.shrink();
-              }
-
-              return Miniplayer(
-                controller: _miniplayerController,
-                minHeight: _playerMinHeight,
-                maxHeight: MediaQuery.of(context).size.height,
-                elevation: 8,
-                curve: Curves.easeOutQuart,
-                onDismiss: () {
-                  controller.closePlayer();
-                },
-                builder: (height, percentage) {
-                  final song = controller.currentsong;
-                  if (song == null) return const SizedBox.shrink();
-
-                  // Show full player when expanded
-                  if (percentage > 0.2) {
-                    return FullPlayer(
-                      miniplayerController: _miniplayerController,
-                    );
-                  }
-
-                  // Mini player UI when collapsed
-                  return _buildMiniPlayerContent(
-                    song: song,
-                    isDarkTheme: isDarkTheme,
-                  );
-                },
-              );
-            },
+          // Floating Mini Player
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: MediaQuery.paddingOf(context).bottom + 12.h,
+            child: const FloatingMiniPlayer(),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Build mini player content
-  Widget _buildMiniPlayerContent({
-    required LocalSongModel song,
-    required bool isDarkTheme,
-  }) {
-    final miniPlayerBgColor = isDarkTheme
-        ? Colors.grey.shade900
-        : Colors.grey.shade100;
-    final miniPlayerTextColor = isDarkTheme ? Colors.white : Colors.black;
-    final miniPlayerSubTextColor = isDarkTheme
-        ? Colors.white70
-        : Colors.black54;
-    final miniPlayerIconColor = isDarkTheme ? Colors.white : Colors.black;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        _miniplayerController.animateToHeight(state: PanelState.MAX);
-      },
-      child: Container(
-        height: _playerMinHeight,
-        decoration: BoxDecoration(
-          color: miniPlayerBgColor,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 9.r,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 10.w),
-                child: Row(
-                  children: [
-                    // Thumbnail
-                    Container(
-                      width: 44.w,
-                      height: 44.h,
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(28.r),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8.r),
-                        child: _buildMiniPlayerArtwork(
-                          song,
-                          miniPlayerTextColor,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 10.w),
-                    // Title & Artist
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerTextColor,
-                              fontSize: 14.sp,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerSubTextColor,
-                              fontSize: 11.sp,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    // Previous Button
-                    IconButton(
-                      icon: Icon(
-                        Icons.skip_previous,
-                        color: miniPlayerIconColor,
-                      ),
-                      onPressed: controller.previousSong,
-                    ),
-                    // Play/Pause Button
-                    ValueListenableBuilder<bool>(
-                      valueListenable: controller.isPlaying,
-                      builder: (context, isPlaying, _) {
-                        return IconButton(
-                          icon: Icon(
-                            isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: miniPlayerIconColor,
-                          ),
-                          onPressed: controller.tooglePlayPause,
-                        );
-                      },
-                    ),
-                    // Next Button
-                    IconButton(
-                      icon: Icon(Icons.skip_next, color: miniPlayerIconColor),
-                      onPressed: controller.nextSong,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            // Progress Bar
-            StreamBuilder<Duration>(
-              stream: controller.audioPlayer.positionStream,
-              builder: (context, positionSnapshot) {
-                return StreamBuilder<Duration?>(
-                  stream: controller.audioPlayer.durationStream,
-                  builder: (context, durationSnapshot) {
-                    final position = positionSnapshot.data ?? Duration.zero;
-                    final duration =
-                        durationSnapshot.data ?? const Duration(seconds: 1);
-                    final progress = duration.inMilliseconds > 0
-                        ? position.inMilliseconds / duration.inMilliseconds
-                        : 0.0;
-
-                    return LinearProgressIndicator(
-                      value: progress.clamp(0.0, 1.0),
-                      minHeight: 1.8.h,
-                      backgroundColor: isDarkTheme
-                          ? Colors.grey[800]
-                          : Colors.grey[300],
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDarkTheme ? Colors.white : Colors.black,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMiniPlayerArtwork(
-    LocalSongModel song,
-    Color miniPlayerTextColor,
-  ) {
-    if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      final file = File(song.artworkUrl!);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return _buildDefaultArtwork(song, miniPlayerTextColor);
-          },
-        );
-      }
-    }
-    return _buildDefaultArtwork(song, miniPlayerTextColor);
-  }
-
-  Widget _buildDefaultArtwork(LocalSongModel song, Color miniPlayerTextColor) {
-    return QueryArtworkWidget(
-      id: song.id,
-      type: ArtworkType.AUDIO,
-      artworkHeight: 44.h,
-      artworkWidth: 44.w,
-      artworkFit: BoxFit.cover,
-      nullArtworkWidget: Icon(
-        Icons.music_note,
-        color: miniPlayerTextColor,
-        size: 26.sp,
       ),
     );
   }

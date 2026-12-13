@@ -37,7 +37,7 @@ class AudioController {
   final ValueNotifier<bool> isPlaying = ValueNotifier<bool>(false);
   final ValueNotifier<String?> currentLrcContent = ValueNotifier<String?>(null);
   final ValueNotifier<String> currentLyrics = ValueNotifier<String>(
-    'No Lyrics',
+    'No Lyrics Available',
   );
 
   bool _isFetching = false;
@@ -315,7 +315,7 @@ class AudioController {
     currentIndex.value = -1;
     queueIndex.value = -1;
     isPlaying.value = false;
-    currentLyrics.value = 'No Lyrics';
+    currentLyrics.value = 'No Lyrics Available';
     currentLrcContent.value = null;
   }
 
@@ -364,7 +364,7 @@ class AudioController {
     currentLrcContent.value = null;
 
     if (filePath.startsWith('content://')) {
-      currentLyrics.value = 'No Lyrics Found';
+      currentLyrics.value = 'No Lyrics Available';
       return;
     }
 
@@ -398,7 +398,7 @@ class AudioController {
         }
       }
 
-      currentLyrics.value = 'No Lyrics Found';
+      currentLyrics.value = 'No Lyrics Available';
     } catch (_) {
       currentLyrics.value = 'No Lyrics Available';
     }

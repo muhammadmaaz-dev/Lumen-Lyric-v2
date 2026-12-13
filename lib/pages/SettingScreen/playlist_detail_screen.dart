@@ -1,18 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:miniplayer/miniplayer.dart';
 import 'package:musicapp/controller/audio_controller.dart';
 import 'package:musicapp/models/local_song_model.dart';
 import 'package:musicapp/models/local_video_model.dart';
 import 'package:musicapp/models/playlist_model.dart';
-import 'package:musicapp/pages/full_player.dart';
 import 'package:musicapp/pages/photo_viewer_screen.dart';
 import 'package:musicapp/pages/video_player_screen.dart';
 import 'package:musicapp/pages/SettingScreen/song_picker_screen.dart';
 import 'package:musicapp/provider/home_provider.dart';
 import 'package:musicapp/provider/playlist_provider.dart';
 import 'package:musicapp/utils/gallery_route.dart';
+import 'package:musicapp/widgets/floating_mini_player.dart';
 import 'package:musicapp/widgets/playlist_dialog.dart';
 import 'package:musicapp/widgets/song_tile.dart';
 import 'package:musicapp/widgets/video_thumbnail.dart';
@@ -29,9 +28,7 @@ class PlaylistDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
-  double get _playerMinHeight => 62.h;
   final controller = AudioController.instance;
-  final MiniplayerController _miniplayerController = MiniplayerController();
 
   Future<void> _editPlaylistName(PlaylistModel playlist) async {
     final newName = await PlaylistDialog.show(
@@ -506,190 +503,14 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
             ],
           ),
 
-          // Mini Player
-          ValueListenableBuilder<int>(
-            valueListenable: controller.currentIndex,
-            builder: (context, currentIndex, child) {
-              if (currentIndex == -1) {
-                return const SizedBox.shrink();
-              }
-
-              return Miniplayer(
-                controller: _miniplayerController,
-                minHeight: _playerMinHeight,
-                maxHeight: MediaQuery.of(context).size.height,
-                elevation: 8,
-                curve: Curves.easeOutQuart,
-                onDismiss: () {
-                  controller.closePlayer();
-                },
-                builder: (height, percentage) {
-                  final song = controller.currentsong;
-                  if (song == null) return const SizedBox.shrink();
-
-                  if (percentage > 0.2) {
-                    return FullPlayer(
-                      miniplayerController: _miniplayerController,
-                    );
-                  }
-
-                  return _buildMiniPlayerContent(
-                    song: song,
-                    isDarkTheme: isDarkTheme,
-                  );
-                },
-              );
-            },
+          // Floating Mini Player
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: MediaQuery.paddingOf(context).bottom + 12.h,
+            child: const FloatingMiniPlayer(),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMiniPlayerContent({
-    required LocalSongModel song,
-    required bool isDarkTheme,
-  }) {
-    final miniPlayerBgColor = isDarkTheme
-        ? Colors.grey.shade900
-        : Colors.grey.shade100;
-    final miniPlayerTextColor = isDarkTheme ? Colors.white : Colors.black;
-    final miniPlayerSubTextColor = isDarkTheme
-        ? Colors.white70
-        : Colors.black54;
-    final miniPlayerIconColor = isDarkTheme ? Colors.white : Colors.black;
-
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        _miniplayerController.animateToHeight(state: PanelState.MAX);
-      },
-      child: Container(
-        height: _playerMinHeight,
-        decoration: BoxDecoration(
-          color: miniPlayerBgColor,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 10,
-              offset: const Offset(0, -2),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: QueryArtworkWidget(
-                          id: song.id,
-                          type: ArtworkType.AUDIO,
-                          artworkHeight: 44,
-                          artworkWidth: 44,
-                          artworkFit: BoxFit.cover,
-                          nullArtworkWidget: Icon(
-                            Icons.music_note,
-                            color: miniPlayerTextColor,
-                            size: 24,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerTextColor,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            song.artist,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerSubTextColor,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      icon: Icon(
-                        Icons.skip_previous,
-                        color: miniPlayerIconColor,
-                      ),
-                      onPressed: controller.previousSong,
-                    ),
-                    ValueListenableBuilder<bool>(
-                      valueListenable: controller.isPlaying,
-                      builder: (context, isPlaying, _) {
-                        return IconButton(
-                          icon: Icon(
-                            isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: miniPlayerIconColor,
-                          ),
-                          onPressed: controller.tooglePlayPause,
-                        );
-                      },
-                    ),
-                    IconButton(
-                      icon: Icon(Icons.skip_next, color: miniPlayerIconColor),
-                      onPressed: controller.nextSong,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            StreamBuilder<Duration>(
-              stream: controller.audioPlayer.positionStream,
-              builder: (context, positionSnapshot) {
-                return StreamBuilder<Duration?>(
-                  stream: controller.audioPlayer.durationStream,
-                  builder: (context, durationSnapshot) {
-                    final position = positionSnapshot.data ?? Duration.zero;
-                    final duration =
-                        durationSnapshot.data ?? const Duration(seconds: 1);
-                    final progress = duration.inMilliseconds > 0
-                        ? position.inMilliseconds / duration.inMilliseconds
-                        : 0.0;
-
-                    return LinearProgressIndicator(
-                      value: progress.clamp(0.0, 1.0),
-                      minHeight: 2,
-                      backgroundColor: isDarkTheme
-                          ? Colors.grey[800]
-                          : Colors.grey[300],
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDarkTheme ? Colors.white : Colors.black,
-                      ),
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
       ),
     );
   }

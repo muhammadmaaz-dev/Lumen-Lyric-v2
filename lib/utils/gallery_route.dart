@@ -1,37 +1,40 @@
 import 'package:flutter/material.dart';
 
-/// Smooth gallery-style modal route (fade + subtle scale-up, transparent behind
-/// for Hero flights and vertical drag-to-dismiss) without horizontal jumps.
+/// Single-stage, overshoot-free gallery modal transition.
+/// Smoothly fades and scales directly from the tapped tile's alignment
+/// into the exact final full-screen viewport, and symmetrically reverses on close.
 class GalleryMediaRoute<T> extends PageRouteBuilder<T> {
   final Widget page;
+  final Alignment originAlignment;
 
-  GalleryMediaRoute({required this.page})
-    : super(
-        opaque: false,
-        barrierDismissible: false,
-        barrierColor: Colors.transparent,
-        transitionDuration: const Duration(milliseconds: 240),
-        reverseTransitionDuration: const Duration(milliseconds: 220),
-        pageBuilder: (context, animation, secondaryAnimation) => page,
-        transitionsBuilder: (context, animation, secondaryAnimation, child) {
-          final fadeCurve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.easeOutCubic,
-            reverseCurve: Curves.easeInCubic,
-          );
-          final scaleCurve = CurvedAnimation(
-            parent: animation,
-            curve: Curves.fastOutSlowIn,
-            reverseCurve: Curves.easeInCubic,
-          );
+  GalleryMediaRoute({
+    required this.page,
+    this.originAlignment = Alignment.center,
+  }) : super(
+         opaque: false,
+         barrierDismissible: false,
+         barrierColor: Colors.transparent,
+         transitionDuration: const Duration(milliseconds: 240),
+         reverseTransitionDuration: const Duration(milliseconds: 210),
+         pageBuilder: (context, animation, secondaryAnimation) => page,
+         transitionsBuilder: (context, animation, secondaryAnimation, child) {
+           final reducedMotion = MediaQuery.disableAnimationsOf(context);
+           if (reducedMotion) return child;
 
-          return FadeTransition(
-            opacity: fadeCurve,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.94, end: 1.0).animate(scaleCurve),
-              child: child,
-            ),
-          );
-        },
-      );
+           final curve = CurvedAnimation(
+             parent: animation,
+             curve: Curves.easeOutCubic,
+             reverseCurve: Curves.easeInCubic,
+           );
+
+           return FadeTransition(
+             opacity: curve,
+             child: ScaleTransition(
+               alignment: originAlignment,
+               scale: Tween<double>(begin: 0.88, end: 1.0).animate(curve),
+               child: child,
+             ),
+           );
+         },
+       );
 }

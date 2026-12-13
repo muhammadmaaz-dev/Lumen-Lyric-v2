@@ -15,7 +15,6 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
   final List<LocalVideoModel>? photos;
   final int initialIndex;
   final Uint8List? initialThumbnailBytes;
-  final String? heroTagPrefix;
 
   const PhotoViewerScreen({
     super.key,
@@ -23,7 +22,6 @@ class PhotoViewerScreen extends ConsumerStatefulWidget {
     this.photos,
     this.initialIndex = 0,
     this.initialThumbnailBytes,
-    this.heroTagPrefix,
   });
 
   @override
@@ -196,13 +194,9 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
                     itemBuilder: (context, index) {
                       final item = _items[index];
                       final isInitial = item.id == widget.photo.id;
-                      final heroTag = widget.heroTagPrefix != null
-                          ? '${widget.heroTagPrefix}${item.id}'
-                          : null;
 
                       return _ZoomablePhotoPage(
                         photo: item,
-                        heroTag: heroTag,
                         initialThumbnailBytes:
                             isInitial ? widget.initialThumbnailBytes : null,
                         onTap: () =>
@@ -410,14 +404,12 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen>
 
 class _ZoomablePhotoPage extends ConsumerStatefulWidget {
   final LocalVideoModel photo;
-  final String? heroTag;
   final Uint8List? initialThumbnailBytes;
   final VoidCallback onTap;
   final ValueChanged<bool> onZoomChanged;
 
   const _ZoomablePhotoPage({
     required this.photo,
-    this.heroTag,
     this.initialThumbnailBytes,
     required this.onTap,
     required this.onZoomChanged,
@@ -492,45 +484,48 @@ class _ZoomablePhotoPageState extends ConsumerState<_ZoomablePhotoPage> {
   }
 
   Widget _buildImageStack() {
-    final thumbWidget = _thumbBytes != null
-        ? Image.memory(
-            _thumbBytes!,
-            fit: BoxFit.contain,
-            gaplessPlayback: true,
-          )
-        : const SizedBox.shrink();
-
-    if (_file == null) {
-      return thumbWidget;
-    }
-
-    return Stack(
-      alignment: Alignment.center,
-      fit: StackFit.passthrough,
-      children: [
-        if (_thumbBytes != null) thumbWidget,
-        Image.file(
-          _file!,
-          fit: BoxFit.contain,
-          gaplessPlayback: true,
-          frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-            if (wasSynchronouslyLoaded) return child;
-            return AnimatedOpacity(
-              opacity: frame != null ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOut,
-              child: child,
-            );
-          },
-          errorBuilder: (_, __, ___) => _thumbBytes != null
-              ? thumbWidget
-              : Icon(
-                  Icons.broken_image_outlined,
-                  color: Colors.white54,
-                  size: 52.sp,
-                ),
-        ),
-      ],
+    return SizedBox.expand(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_thumbBytes != null)
+            Positioned.fill(
+              child: Image.memory(
+                _thumbBytes!,
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                gaplessPlayback: true,
+              ),
+            ),
+          if (_file != null)
+            Positioned.fill(
+              child: Image.file(
+                _file!,
+                fit: BoxFit.contain,
+                alignment: Alignment.center,
+                gaplessPlayback: true,
+                frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+                  if (wasSynchronouslyLoaded) return child;
+                  return AnimatedOpacity(
+                    opacity: frame != null ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: child,
+                  );
+                },
+                errorBuilder: (_, __, ___) => _thumbBytes != null
+                    ? const SizedBox.shrink()
+                    : Center(
+                        child: Icon(
+                          Icons.broken_image_outlined,
+                          color: Colors.white54,
+                          size: 52.sp,
+                        ),
+                      ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -559,14 +554,6 @@ class _ZoomablePhotoPageState extends ConsumerState<_ZoomablePhotoPage> {
       );
     }
 
-    Widget imageContent = Center(child: _buildImageStack());
-    if (widget.heroTag != null) {
-      imageContent = Hero(
-        tag: widget.heroTag!,
-        child: Material(type: MaterialType.transparency, child: imageContent),
-      );
-    }
-
     return GestureDetector(
       onTap: widget.onTap,
       onDoubleTap: _handleDoubleTap,
@@ -574,7 +561,9 @@ class _ZoomablePhotoPageState extends ConsumerState<_ZoomablePhotoPage> {
         transformationController: _transformController,
         minScale: 1.0,
         maxScale: 4.0,
-        child: imageContent,
+        boundaryMargin: EdgeInsets.zero,
+        clipBehavior: Clip.none,
+        child: _buildImageStack(),
       ),
     );
   }

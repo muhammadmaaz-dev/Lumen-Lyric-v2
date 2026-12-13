@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'app_colors.dart';
 
 class AppTheme {
   // Light Theme
@@ -113,7 +112,14 @@ class AppTheme {
   // Dark Theme
   static final ThemeData darktheme = ThemeData(
     brightness: Brightness.dark,
-    scaffoldBackgroundColor: AppColors.darktheme,
+    scaffoldBackgroundColor: const Color(0xFF000000),
+    canvasColor: const Color(0xFF000000),
+    colorScheme: const ColorScheme.dark(
+      surface: Color(0xFF000000),
+      primary: Colors.white,
+      onPrimary: Colors.black,
+      onSurface: Colors.white,
+    ),
     fontFamily: 'SNPro',
     useMaterial3: true,
     primaryColor: Colors.white,

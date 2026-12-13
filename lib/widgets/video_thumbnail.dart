@@ -84,6 +84,17 @@ class _VideoThumbnailWidgetState extends ConsumerState<VideoThumbnailWidget> {
     final iconColor = isDark ? Colors.white24 : Colors.black26;
     final isVideo = widget.video.isVideo;
 
+    final isLandscape =
+        widget.video.width > 0 &&
+        widget.video.height > 0 &&
+        widget.video.width >= widget.video.height;
+    final int? targetCacheWidth = widget.compactBadge
+        ? (isLandscape ? null : 300)
+        : 360;
+    final int? targetCacheHeight = widget.compactBadge
+        ? (isLandscape ? 300 : null)
+        : null;
+
     final content = SizedBox(
       width: widget.width,
       height: widget.height,
@@ -96,6 +107,10 @@ class _VideoThumbnailWidgetState extends ConsumerState<VideoThumbnailWidget> {
                 ? Image.memory(
                     _bytes!,
                     fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    cacheWidth: targetCacheWidth,
+                    cacheHeight: targetCacheHeight,
+                    filterQuality: FilterQuality.medium,
                     gaplessPlayback: true,
                     errorBuilder: (_, __, ___) => Center(
                       child: Icon(
@@ -144,13 +159,17 @@ class _VideoThumbnailWidgetState extends ConsumerState<VideoThumbnailWidget> {
               bottom: widget.compactBadge ? 4.h : 5.h,
               child: Container(
                 padding: EdgeInsets.symmetric(
-                  horizontal: widget.compactBadge ? 4.5.w : 6.w,
-                  vertical: widget.compactBadge ? 1.5.h : 2.h,
+                  horizontal: widget.compactBadge ? 5.w : 6.5.w,
+                  vertical: widget.compactBadge ? 2.h : 2.5.h,
                 ),
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.72),
                   borderRadius: BorderRadius.circular(
-                    widget.compactBadge ? 4.r : 5.r,
+                    widget.compactBadge ? 5.r : 6.r,
+                  ),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.18),
+                    width: 0.6,
                   ),
                 ),
                 child: Text(
@@ -160,7 +179,7 @@ class _VideoThumbnailWidgetState extends ConsumerState<VideoThumbnailWidget> {
                     fontSize: widget.compactBadge ? 9.sp : 10.sp,
                     fontWeight: FontWeight.w600,
                     height: 1.1,
-                    letterSpacing: 0.1,
+                    letterSpacing: 0.15,
                   ),
                 ),
               ),

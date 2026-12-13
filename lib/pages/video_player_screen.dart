@@ -14,7 +14,6 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
   final List<LocalVideoModel>? playlist;
   final int initialIndex;
   final Uint8List? initialThumbnailBytes;
-  final String? heroTagPrefix;
 
   const VideoPlayerScreen({
     super.key,
@@ -22,7 +21,6 @@ class VideoPlayerScreen extends ConsumerStatefulWidget {
     this.playlist,
     this.initialIndex = 0,
     this.initialThumbnailBytes,
-    this.heroTagPrefix,
   });
 
   @override
@@ -361,83 +359,57 @@ class _VideoPlayerScreenState extends ConsumerState<VideoPlayerScreen>
   }
 
   Widget _buildMediaViewport(VideoPlayerController? ctrl, bool isReady) {
-    final naturalAspect =
-        (isReady && ctrl != null && ctrl.value.aspectRatio > 0)
-            ? ctrl.value.aspectRatio
-            : (_currentVideo.width > 0 && _currentVideo.height > 0)
-            ? _currentVideo.width / _currentVideo.height
-            : 16 / 9;
+    final boxFit = _fillScreen ? BoxFit.cover : BoxFit.contain;
 
-    final Widget videoLayer = (isReady && ctrl != null)
-        ? (_fillScreen
-              ? SizedBox.expand(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    clipBehavior: Clip.hardEdge,
-                    child: SizedBox(
-                      width: ctrl.value.size.width,
-                      height: ctrl.value.size.height,
-                      child: VideoPlayer(ctrl),
-                    ),
-                  ),
-                )
-              : AspectRatio(
-                  aspectRatio: naturalAspect,
-                  child: VideoPlayer(ctrl),
-                ))
+    final Widget videoLayer =
+        (isReady &&
+            ctrl != null &&
+            ctrl.value.size.width > 0 &&
+            ctrl.value.size.height > 0)
+        ? FittedBox(
+            fit: boxFit,
+            alignment: Alignment.center,
+            clipBehavior: Clip.hardEdge,
+            child: SizedBox(
+              width: ctrl.value.size.width,
+              height: ctrl.value.size.height,
+              child: VideoPlayer(ctrl),
+            ),
+          )
         : const SizedBox.shrink();
 
-    final Widget thumbLayer = _currentThumbnail != null
-        ? (_fillScreen
-              ? SizedBox.expand(
-                  child: Image.memory(
-                    _currentThumbnail!,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
-                )
-              : AspectRatio(
-                  aspectRatio: naturalAspect,
-                  child: Image.memory(
-                    _currentThumbnail!,
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                  ),
-                ))
-        : const SizedBox.shrink();
-
-    Widget viewport = Center(
+    return SizedBox.expand(
       child: Stack(
-        alignment: Alignment.center,
+        fit: StackFit.expand,
         children: [
-          // Immediate thumbnail frame eliminates black screen + spinner flash
+          // Immediate full-viewport thumbnail eliminates intermediate resize & black flash
           if (_currentThumbnail != null)
-            AnimatedOpacity(
-              opacity: _isVideoReady ? 0.0 : 1.0,
-              duration: const Duration(milliseconds: 220),
-              curve: Curves.easeOut,
-              child: thumbLayer,
+            Positioned.fill(
+              child: AnimatedOpacity(
+                opacity: _isVideoReady ? 0.0 : 1.0,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOut,
+                child: Image.memory(
+                  _currentThumbnail!,
+                  fit: boxFit,
+                  alignment: Alignment.center,
+                  gaplessPlayback: true,
+                ),
+              ),
             ),
 
-          // Cross-fade into live video playback once initialized
-          AnimatedOpacity(
-            opacity: _isVideoReady ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 220),
-            curve: Curves.easeOut,
-            child: videoLayer,
+          // Cross-fade into live video playback inside the exact same viewport bounds
+          Positioned.fill(
+            child: AnimatedOpacity(
+              opacity: _isVideoReady ? 1.0 : 0.0,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOut,
+              child: videoLayer,
+            ),
           ),
         ],
       ),
     );
-
-    if (widget.heroTagPrefix != null) {
-      viewport = Hero(
-        tag: '${widget.heroTagPrefix}${_currentVideo.id}',
-        child: Material(type: MaterialType.transparency, child: viewport),
-      );
-    }
-
-    return viewport;
   }
 
   @override

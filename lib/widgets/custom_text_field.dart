@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:musicapp/widgets/antigravity/antigravity_widgets.dart';
 
 class CustomTextField extends StatelessWidget {
   final String hintText;
@@ -27,53 +28,44 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cardColor = isDarkTheme
-        ? const Color(0xff1a1a1a)
-        : const Color(0xffffffff);
     final textColor = isDarkTheme ? Colors.white : Colors.black;
-    final secondaryTextColor = isDarkTheme ? Colors.grey[400] : Colors.grey;
+    final secondaryTextColor = isDarkTheme ? Colors.white54 : Colors.black45;
 
-    return Container(
+    return GlassSurface(
       height: 50.h,
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(26.r),
-      ),
-      child: TextField(
-        controller: controller,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        style: TextStyle(color: textColor),
-        decoration: InputDecoration(
-          fillColor: cardColor,
-          hintText: hintText,
-          hintStyle: TextStyle(color: secondaryTextColor, fontSize: 12.sp),
-          border: InputBorder.none,
-          contentPadding: EdgeInsets.symmetric(
-            horizontal: 22.w,
-            vertical: 16.h,
-          ),
-          prefixIcon: prefixIcon != null
-              ? Padding(
-                  padding: EdgeInsets.only(right: 9.w),
-                  child: IconButton(
+      borderRadius: 26.r,
+      enableBlur: true,
+      blurSigma: 14,
+      elevated: true,
+      child: Center(
+        child: TextField(
+          controller: controller,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          style: TextStyle(color: textColor, fontSize: 14.sp),
+          cursorColor: textColor,
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: TextStyle(color: secondaryTextColor, fontSize: 13.sp),
+            border: InputBorder.none,
+            isDense: true,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 18.w,
+              vertical: 14.h,
+            ),
+            prefixIcon: prefixIcon != null
+                ? IconButton(
                     onPressed: onPrefixTap,
-                    icon: Icon(prefixIcon),
-                    iconSize: 21.sp,
-                    color: textColor,
-                  ),
-                )
-              : null,
-          suffixIcon: suffixIcon != null
-              ? Padding(
-                  padding: EdgeInsets.only(right: 9.w),
-                  child: IconButton(
+                    icon: Icon(prefixIcon, size: 20.sp, color: textColor),
+                  )
+                : null,
+            suffixIcon: suffixIcon != null
+                ? IconButton(
                     onPressed: onSuffixTap,
-                    icon: Icon(suffixIcon),
-                    color: textColor,
-                  ),
-                )
-              : null,
+                    icon: Icon(suffixIcon, size: 19.sp, color: textColor),
+                  )
+                : null,
+          ),
         ),
       ),
     );

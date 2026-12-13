@@ -50,8 +50,8 @@ class LocalVideoModel {
       folderName: resolvedFolder,
       type: isPhotoAsset ? LocalMediaType.photo : LocalMediaType.video,
       durationMs: isPhotoAsset ? 0 : asset.videoDuration.inMilliseconds,
-      width: asset.width,
-      height: asset.height,
+      width: asset.orientatedWidth > 0 ? asset.orientatedWidth : asset.width,
+      height: asset.orientatedHeight > 0 ? asset.orientatedHeight : asset.height,
       dateAdded: asset.createDateTime,
       dateModified: asset.modifiedDateTime,
       asset: asset,
@@ -88,6 +88,11 @@ class LocalVideoModel {
     return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
   }
 
+  DateTime get effectiveDate {
+    final candidate = dateAdded.year > 1970 ? dateAdded : dateModified;
+    return candidate.toLocal();
+  }
+
   String get resolutionLabel {
     if (width <= 0 || height <= 0) return '';
     final shortSide = width < height ? width : height;
@@ -98,6 +103,101 @@ class LocalVideoModel {
     if (shortSide >= 480) return '480p';
     return '${shortSide}p';
   }
+}
+
+class MediaDateSection {
+  final String key;
+  final String title;
+  final DateTime date;
+  final List<LocalVideoModel> items;
+
+  const MediaDateSection({
+    required this.key,
+    required this.title,
+    required this.date,
+    required this.items,
+  });
+
+  int get totalCount => items.length;
+  int get videoCount => items.where((i) => i.isVideo).length;
+  int get photoCount => items.where((i) => i.isPhoto).length;
+
+  String get countSummary {
+    final videos = videoCount;
+    final photos = photoCount;
+    if (videos > 0 && photos > 0) {
+      return '$videos ${videos == 1 ? 'video' : 'videos'}, $photos ${photos == 1 ? 'photo' : 'photos'}';
+    }
+    if (videos > 0) {
+      return '$videos ${videos == 1 ? 'video' : 'videos'}';
+    }
+    if (photos > 0) {
+      return '$photos ${photos == 1 ? 'photo' : 'photos'}';
+    }
+    return '0 items';
+  }
+}
+
+String formatMediaSectionDate(DateTime date, {DateTime? now}) {
+  final reference = (now ?? DateTime.now()).toLocal();
+  final today = DateTime(reference.year, reference.month, reference.day);
+  final yesterday = today.subtract(const Duration(days: 1));
+  final target = DateTime(date.year, date.month, date.day);
+
+  if (target == today) return 'Today';
+  if (target == yesterday) return 'Yesterday';
+
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  final monthLabel = months[target.month - 1];
+  if (target.year == today.year) {
+    return '${target.day} $monthLabel';
+  }
+  return '${target.day} $monthLabel ${target.year}';
+}
+
+List<MediaDateSection> groupMediaByDate(
+  List<LocalVideoModel> items, {
+  DateTime? now,
+}) {
+  if (items.isEmpty) return const [];
+
+  final sorted = List<LocalVideoModel>.from(items)
+    ..sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
+
+  final Map<String, List<LocalVideoModel>> grouped = {};
+  final Map<String, DateTime> dates = {};
+
+  for (final item in sorted) {
+    final d = item.effectiveDate;
+    final day = DateTime(d.year, d.month, d.day);
+    final key =
+        '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    grouped.putIfAbsent(key, () => []).add(item);
+    dates.putIfAbsent(key, () => day);
+  }
+
+  return grouped.entries.map((entry) {
+    final day = dates[entry.key]!;
+    return MediaDateSection(
+      key: entry.key,
+      title: formatMediaSectionDate(day, now: now),
+      date: day,
+      items: entry.value,
+    );
+  }).toList();
 }
 
 class VideoFolderModel {

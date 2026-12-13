@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:collection';
 import 'dart:typed_data';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:musicapp/models/local_video_model.dart';
@@ -47,6 +49,9 @@ class HomeState {
     return allMedia;
   }
 
+  List<MediaDateSection> get groupedFilteredMedia =>
+      groupMediaByDate(filteredMedia);
+
   String get itemCountLabel {
     final count = filteredMedia.length;
     return '$count ${count == 1 ? 'item' : 'items'}';
@@ -84,12 +89,37 @@ class HomeNotifier extends StateNotifier<HomeState> {
   static const String _recentVideoIdsKey = 'recent_local_video_ids';
   static const int _maxThumbnailCache = 350;
   static const int _pageSize = 300;
+  static const int _maxConcurrentThumbnailDecodes = 6;
 
   final StoragePermissionService _permissionService =
       StoragePermissionService.instance;
   final Map<String, Uint8List> _thumbnailCache = {};
+  final Map<String, Future<Uint8List?>> _inFlightThumbnails = {};
+  final Queue<Completer<void>> _decodeWaitQueue = Queue<Completer<void>>();
+  int _activeDecodes = 0;
 
   Uint8List? getCachedThumbnail(String mediaId) => _thumbnailCache[mediaId];
+
+  Future<void> _acquireDecodeSlot() async {
+    if (_activeDecodes < _maxConcurrentThumbnailDecodes) {
+      _activeDecodes++;
+      return;
+    }
+    final completer = Completer<void>();
+    _decodeWaitQueue.addLast(completer);
+    await completer.future;
+  }
+
+  void _releaseDecodeSlot() {
+    if (_decodeWaitQueue.isNotEmpty) {
+      final next = _decodeWaitQueue.removeFirst();
+      if (!next.isCompleted) {
+        next.complete();
+      }
+    } else if (_activeDecodes > 0) {
+      _activeDecodes--;
+    }
+  }
 
   Future<Uint8List?> loadThumbnail(
     LocalVideoModel item, {
@@ -98,12 +128,29 @@ class HomeNotifier extends StateNotifier<HomeState> {
     final cached = _thumbnailCache[item.id];
     if (cached != null) return cached;
 
+    final existing = _inFlightThumbnails[item.id];
+    if (existing != null) return existing;
+
+    final future = _decodeThumbnailThrottled(item, square: square);
+    _inFlightThumbnails[item.id] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightThumbnails.remove(item.id);
+    }
+  }
+
+  Future<Uint8List?> _decodeThumbnailThrottled(
+    LocalVideoModel item, {
+    required bool square,
+  }) async {
+    await _acquireDecodeSlot();
     try {
       final bytes = await item.asset.thumbnailDataWithSize(
         square
-            ? const ThumbnailSize.square(260)
+            ? const ThumbnailSize.square(300)
             : const ThumbnailSize(360, 202),
-        quality: 75,
+        quality: 80,
       );
       if (bytes != null && bytes.isNotEmpty) {
         if (_thumbnailCache.length >= _maxThumbnailCache) {
@@ -114,6 +161,8 @@ class HomeNotifier extends StateNotifier<HomeState> {
       }
     } catch (_) {
       // Return null to show fallback icon
+    } finally {
+      _releaseDecodeSlot();
     }
     return null;
   }
@@ -207,6 +256,7 @@ class HomeNotifier extends StateNotifier<HomeState> {
       final totalCount = await allAlbum.assetCountAsync;
 
       final List<LocalVideoModel> mediaItems = [];
+      final Set<String> seenIds = {};
       final Map<String, List<LocalVideoModel>> folderMap = {};
 
       for (int start = 0; start < totalCount; start += _pageSize) {
@@ -217,6 +267,7 @@ class HomeNotifier extends StateNotifier<HomeState> {
           if (asset.type != AssetType.video && asset.type != AssetType.image) {
             continue;
           }
+          if (!seenIds.add(asset.id)) continue;
           final model = LocalVideoModel.fromAsset(asset);
           mediaItems.add(model);
           folderMap.putIfAbsent(model.folderName, () => []).add(model);
@@ -224,7 +275,7 @@ class HomeNotifier extends StateNotifier<HomeState> {
       }
 
       // Ensure newest-first ordering across both photos and videos
-      mediaItems.sort((a, b) => b.dateAdded.compareTo(a.dateAdded));
+      mediaItems.sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
 
       final folders = folderMap.entries
           .map((e) => VideoFolderModel(name: e.key, videos: e.value))

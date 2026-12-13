@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:musicapp/widgets/antigravity/antigravity_widgets.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 
 class SongTile extends StatelessWidget {
@@ -33,39 +34,91 @@ class SongTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final secondaryTextColor = isDarkTheme ? Colors.grey[400] : Colors.grey;
-    final titleColor = isPlaying
-        ? const Color(0xFF8E97FD)
-        : (isDarkTheme ? Colors.white : Colors.black);
+    final textColor = isDarkTheme ? Colors.white : Colors.black;
+    final secondaryTextColor = isDarkTheme ? Colors.white54 : Colors.black54;
+
+    final cardFill = isPlaying
+        ? (isDarkTheme
+              ? Colors.white.withValues(alpha: 0.12)
+              : Colors.black.withValues(alpha: 0.08))
+        : (isDarkTheme
+              ? Colors.white.withValues(alpha: 0.045)
+              : Colors.white.withValues(alpha: 0.85));
+
+    final cardBorder = isPlaying
+        ? (isDarkTheme
+              ? Colors.white.withValues(alpha: 0.28)
+              : Colors.black.withValues(alpha: 0.22))
+        : (isDarkTheme
+              ? Colors.white.withValues(alpha: 0.08)
+              : Colors.black.withValues(alpha: 0.05));
 
     return Padding(
-      padding: EdgeInsets.only(bottom: 14.h),
-      child: GestureDetector(
+      padding: EdgeInsets.only(bottom: 10.h),
+      child: AntigravityPressable(
+        pressedScale: 0.975,
         onTap: onTap,
-        behavior: HitTestBehavior.opaque,
-        child: SizedBox(
-          height: 48.h,
-          width: double.infinity,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
+          decoration: BoxDecoration(
+            color: cardFill,
+            borderRadius: BorderRadius.circular(16.r),
+            border: Border.all(color: cardBorder, width: 1.0),
+            boxShadow: isPlaying
+                ? [
+                    BoxShadow(
+                      color: isDarkTheme
+                          ? Colors.white.withValues(alpha: 0.05)
+                          : Colors.black.withValues(alpha: 0.07),
+                      blurRadius: 18,
+                      offset: const Offset(0, 6),
+                    ),
+                  ]
+                : null,
+          ),
           child: Row(
             children: [
-              // Album Art
-              Container(
-                width: 48.h,
-                height: 48.h,
-                decoration: BoxDecoration(
-                  color: isDarkTheme
-                      ? const Color(0xff2a2a2a)
-                      : const Color(0xfff0f0f0),
-                  borderRadius: BorderRadius.circular(10.r),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10.r),
-                  child: _buildArtwork(
-                    isPlaying ? const Color(0xFF8E97FD) : secondaryTextColor,
+              // Floating Album Artwork with Active Equalizer Badge
+              Stack(
+                children: [
+                  Container(
+                    width: 48.w,
+                    height: 48.w,
+                    decoration: BoxDecoration(
+                      color: isDarkTheme
+                          ? Colors.white.withValues(alpha: 0.07)
+                          : Colors.black.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(12.r),
+                      border: Border.all(
+                        color: isDarkTheme
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : Colors.black.withValues(alpha: 0.06),
+                      ),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(11.r),
+                      child: _buildArtwork(
+                        isPlaying ? textColor : secondaryTextColor,
+                      ),
+                    ),
                   ),
-                ),
+                  if (isPlaying)
+                    Positioned.fill(
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.48),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        child: Icon(
+                          Icons.graphic_eq_rounded,
+                          color: Colors.white,
+                          size: 22.sp,
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              SizedBox(width: 14.w),
+              SizedBox(width: 12.w),
 
               // Title and Subtitle
               Expanded(
@@ -78,19 +131,24 @@ class SongTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: titleColor,
+                        color: textColor,
                         fontSize: 14.sp,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: isPlaying
+                            ? FontWeight.w900
+                            : FontWeight.w600,
+                        letterSpacing: -0.1,
                       ),
                     ),
-                    SizedBox(height: 4.h),
+                    SizedBox(height: 3.h),
                     Text(
                       '$artist • ${_formatDuration(duration)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: isPlaying ? titleColor : secondaryTextColor,
-                        fontSize: 11.sp,
+                        color: isPlaying
+                            ? textColor.withValues(alpha: 0.8)
+                            : secondaryTextColor,
+                        fontSize: 11.5.sp,
                         fontWeight: FontWeight.w400,
                       ),
                     ),
@@ -98,7 +156,7 @@ class SongTile extends StatelessWidget {
                 ),
               ),
 
-              _buildMenuButton(titleColor),
+              _buildMenuButton(textColor.withValues(alpha: 0.7)),
             ],
           ),
         ),
@@ -109,17 +167,18 @@ class SongTile extends StatelessWidget {
   Widget _buildMenuButton(Color iconColor) {
     if (menuItems != null && menuItems!.isNotEmpty) {
       return PopupMenuButton<String>(
-        icon: Icon(Icons.more_vert, color: iconColor),
+        icon: Icon(Icons.more_vert_rounded, color: iconColor, size: 20.sp),
         onSelected: onMenuItemSelected,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        color: isDarkTheme ? Colors.grey[900] : Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        color: isDarkTheme ? const Color(0xFF1A1A1A) : Colors.white,
         itemBuilder: (context) => menuItems!,
       );
     }
 
     return IconButton(
+      visualDensity: VisualDensity.compact,
       onPressed: onMenuTap,
-      icon: Icon(Icons.more_vert, color: iconColor),
+      icon: Icon(Icons.more_vert_rounded, color: iconColor, size: 20.sp),
     );
   }
 
@@ -144,13 +203,17 @@ class SongTile extends StatelessWidget {
         id: songId!,
         type: ArtworkType.AUDIO,
         nullArtworkWidget: Icon(
-          Icons.music_note,
+          Icons.music_note_rounded,
           color: placeholderColor,
-          size: 28.sp,
+          size: 24.sp,
         ),
       );
     }
-    return Icon(Icons.music_note, color: placeholderColor, size: 28.sp);
+    return Icon(
+      Icons.music_note_rounded,
+      color: placeholderColor,
+      size: 24.sp,
+    );
   }
 }
 

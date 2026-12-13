@@ -1,14 +1,11 @@
-import 'dart:io';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:miniplayer/miniplayer.dart';
-import 'package:musicapp/controller/audio_controller.dart';
-import 'package:musicapp/pages/full_player.dart';
 import 'package:musicapp/pages/home_screen.dart';
 import 'package:musicapp/pages/LibraryScreen/library_screen.dart';
 import 'package:musicapp/pages/SettingScreen/setting_screen.dart';
-import 'package:on_audio_query/on_audio_query.dart';
+import 'package:musicapp/widgets/floating_mini_player.dart';
 
 class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key});
@@ -18,11 +15,9 @@ class MainNavigation extends StatefulWidget {
 }
 
 class _MainNavigationState extends State<MainNavigation> {
-  double get _playerMinHeight => 62.h;
+  double get _dockHeight => 62.h;
+
   int _selectedIndex = 0;
-  double _playerPercentage = 0;
-  final controller = AudioController.instance;
-  final MiniplayerController _playerController = MiniplayerController();
 
   final List<Widget> _screens = const [
     HomeScreen(),
@@ -30,23 +25,29 @@ class _MainNavigationState extends State<MainNavigation> {
     SettingScreen(),
   ];
 
+  static const _navItems = [
+    (
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+      label: 'Home',
+    ),
+    (
+      icon: Icons.library_music_outlined,
+      activeIcon: Icons.library_music_rounded,
+      label: 'Media',
+    ),
+    (
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Profile',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
     final isDarkTheme = Theme.of(context).brightness == Brightness.dark;
-
-    const bottomNavColor = Color.fromARGB(255, 0, 0, 0);
-    const lightBottomNavColor = Color.fromARGB(255, 255, 255, 255);
-    final selectedColor = isDarkTheme ? Colors.white : Colors.black;
-    const barColor = Color.fromARGB(255, 155, 155, 155);
-    const lightBarColor = Color.fromARGB(255, 117, 117, 117);
-    final miniPlayerBgColor = isDarkTheme
-        ? Colors.grey.shade900
-        : Colors.grey.shade100;
-    final miniPlayerTextColor = isDarkTheme ? Colors.white : Colors.black;
-    final miniPlayerSubTextColor = isDarkTheme
-        ? Colors.white70
-        : Colors.black54;
-    final miniPlayerIconColor = isDarkTheme ? Colors.white : Colors.black;
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    final dockAreaHeight = _dockHeight + 18.h + bottomInset;
 
     final overlayStyle = isDarkTheme
         ? const SystemUiOverlayStyle(
@@ -60,325 +61,207 @@ class _MainNavigationState extends State<MainNavigation> {
             statusBarColor: Colors.transparent,
             statusBarIconBrightness: Brightness.dark,
             statusBarBrightness: Brightness.light,
-            systemNavigationBarColor: Colors.white,
+            systemNavigationBarColor: Color(0xFFF3F4F6),
             systemNavigationBarIconBrightness: Brightness.dark,
           );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: PopScope(
-      canPop: _selectedIndex == 0,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) {
-          return;
-        }
-
-        setState(() {
-          _selectedIndex = 0;
-        });
-      },
-      child: Scaffold(
-        body: Stack(
-          children: [
-            // Main screens - using ValueListenableBuilder for proper reactivity
-            ValueListenableBuilder<int>(
-              valueListenable: controller.currentIndex,
-              builder: (context, currentIndex, child) {
-                return Padding(
-                  padding: EdgeInsets.only(
-                    bottom: currentIndex != -1 ? _playerMinHeight : 0,
-                  ),
-                  child: IndexedStack(
-                    index: _selectedIndex,
-                    children: _screens,
-                  ),
-                );
-              },
-            ),
-
-            // Miniplayer - Only show when a song is selected
-            ValueListenableBuilder<int>(
-              valueListenable: controller.currentIndex,
-              builder: (context, currentIndex, child) {
-                // Don't show miniplayer if no song is selected
-                if (currentIndex == -1) {
-                  return const SizedBox.shrink();
-                }
-
-                return Miniplayer(
-                  controller: _playerController,
-                  minHeight: _playerMinHeight,
-                  maxHeight: MediaQuery.of(context).size.height,
-                  elevation: 8,
-
-                  curve: Curves.easeOutQuart,
-                  onDismiss: () {
-                    // Stop playback and hide miniplayer when dragged down
-                    controller.closePlayer();
-                  },
-                  builder: (height, percentage) {
-                    // Update percentage state for hiding bottom nav
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (_playerPercentage != percentage) {
-                        setState(() => _playerPercentage = percentage);
-                      }
-                    });
-
-                    final song = controller.currentsong;
-                    if (song == null) return const SizedBox.shrink();
-
-                    // Show full player when expanded (percentage > 0.2)
-                    if (percentage > 0.2) {
-                      return FullPlayer(
-                        miniplayerController: _playerController,
-                      );
-                    }
-
-                    // Mini player UI when collapsed
-                    return _buildMiniPlayerContent(
-                      song: song,
-                      isDarkTheme: isDarkTheme,
-                      miniPlayerBgColor: miniPlayerBgColor,
-                      miniPlayerTextColor: miniPlayerTextColor,
-                      miniPlayerSubTextColor: miniPlayerSubTextColor,
-                      miniPlayerIconColor: miniPlayerIconColor,
-                    );
-                  },
-                );
-              },
-            ),
-          ],
-        ),
-        // Hide bottom nav bar when full player is shown
-        bottomNavigationBar: _playerPercentage > 0.2
-            ? null
-            : Container(
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: isDarkTheme ? barColor : lightBarColor,
-                    ),
-                  ),
-                ),
-                child: Theme(
-                  data: Theme.of(context).copyWith(
-                    splashFactory: NoSplash.splashFactory,
-                    highlightColor: Colors.transparent,
-                  ),
-                  child: BottomNavigationBar(
-                    type: BottomNavigationBarType.fixed,
-                    selectedItemColor: selectedColor,
-                    backgroundColor: isDarkTheme
-                        ? bottomNavColor
-                        : lightBottomNavColor,
-                    currentIndex: _selectedIndex,
-                    showSelectedLabels: false,
-                    showUnselectedLabels: false,
-                    onTap: (i) => setState(() {
-                      _selectedIndex = i;
-                    }),
-                    items: const [
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.home_outlined),
-                        activeIcon: Icon(Icons.home_filled),
-                        label: "Home",
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.library_music_outlined),
-                        activeIcon: Icon(Icons.library_music),
-                        label: "Local Media",
-                      ),
-                      BottomNavigationBarItem(
-                        icon: Icon(Icons.person_2_outlined),
-                        activeIcon: Icon(Icons.person_2_rounded),
-                        label: "Profile",
-                      ),
-                    ],
-                  ),
-                ),
+        canPop: _selectedIndex == 0,
+        onPopInvokedWithResult: (didPop, result) {
+          if (didPop) return;
+          setState(() => _selectedIndex = 0);
+        },
+        child: Scaffold(
+          extendBody: true,
+          backgroundColor: isDarkTheme
+              ? const Color(0xFF000000)
+              : const Color(0xFFF3F4F6),
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Main 3-tab screens gliding smoothly beneath floating glass chrome
+              IndexedStack(
+                index: _selectedIndex,
+                children: _screens,
               ),
+
+              // Floating Glass Audio Mini-Player -> expands smoothly into FullPlayer
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: dockAreaHeight + 6.h,
+                child: const FloatingMiniPlayer(),
+              ),
+
+              // Floating Glassmorphic 3-Tab Pill Navigation Dock
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: _buildFloatingGlassDock(isDarkTheme, bottomInset),
+              ),
+            ],
+          ),
+        ),
       ),
-    ),
     );
   }
 
-  Widget _buildMiniPlayerContent({
-    required dynamic song,
-    required bool isDarkTheme,
-    required Color miniPlayerBgColor,
-    required Color miniPlayerTextColor,
-    required Color miniPlayerSubTextColor,
-    required Color miniPlayerIconColor,
-  }) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () {
-        _playerController.animateToHeight(state: PanelState.MAX);
-      },
+  Widget _buildFloatingGlassDock(bool isDarkTheme, double bottomInset) {
+    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final dockRadius = BorderRadius.circular(32.r);
+    final activePillColor = isDarkTheme ? Colors.white : Colors.black;
+    final activeFgColor = isDarkTheme ? Colors.black : Colors.white;
+    final inactiveFgColor = isDarkTheme
+        ? Colors.white.withValues(alpha: 0.52)
+        : Colors.black.withValues(alpha: 0.48);
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(26.w, 0, 26.w, bottomInset + 12.h),
       child: Container(
-        height: _playerMinHeight,
+        height: _dockHeight,
         decoration: BoxDecoration(
-          color: miniPlayerBgColor,
+          borderRadius: dockRadius,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.2),
-              blurRadius: 9.r,
-              offset: Offset(0, -2.h),
+              color: isDarkTheme
+                  ? Colors.black.withValues(alpha: 0.75)
+                  : Colors.black.withValues(alpha: 0.14),
+              blurRadius: 30,
+              spreadRadius: -4,
+              offset: const Offset(0, 14),
             ),
+            if (isDarkTheme)
+              BoxShadow(
+                color: Colors.white.withValues(alpha: 0.045),
+                blurRadius: 16,
+                offset: const Offset(0, -1),
+              ),
           ],
-          // borderRadius: const BorderRadius.only(
-          //   topLeft: Radius.circular(18),
-          //   topRight: Radius.circular(18),
-          // ),
         ),
-        child: Column(
-          children: [
-            Expanded(
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 11.w),
-                child: Row(
-                  children: [
-                    // Song Thumbnail
-                    Container(
-                      width: 44.w,
-                      height: 44.h,
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(16.r),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(7.r),
-                        child: _buildMiniPlayerArtwork(
-                          song,
-                          miniPlayerTextColor,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 11.w),
-
-                    // Song Title + Artist
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerTextColor,
-                              fontSize: 14.sp,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            song.artist ?? "Unknown",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: miniPlayerSubTextColor,
-                              fontSize: 11.sp,
-                            ),
-                          ),
+        child: ClipRRect(
+          borderRadius: dockRadius,
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: Container(
+              padding: EdgeInsets.all(6.r),
+              decoration: BoxDecoration(
+                borderRadius: dockRadius,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDarkTheme
+                      ? [
+                          const Color(0xFF1E1E1E).withValues(alpha: 0.84),
+                          const Color(0xFF0A0A0A).withValues(alpha: 0.90),
+                        ]
+                      : [
+                          Colors.white.withValues(alpha: 0.88),
+                          Colors.white.withValues(alpha: 0.74),
                         ],
-                      ),
-                    ),
-
-                    // Previous Button
-                    IconButton(
-                      icon: Icon(
-                        Icons.skip_previous,
-                        color: miniPlayerIconColor,
-                      ),
-                      onPressed: controller.previousSong,
-                    ),
-
-                    // Play/Pause Button - Using ValueListenableBuilder for reactivity
-                    ValueListenableBuilder<bool>(
-                      valueListenable: controller.isPlaying,
-                      builder: (context, isPlaying, child) {
-                        return IconButton(
-                          icon: Icon(
-                            isPlaying ? Icons.pause : Icons.play_arrow,
-                            color: miniPlayerIconColor,
-                          ),
-                          onPressed: controller.tooglePlayPause,
-                        );
-                      },
-                    ),
-
-                    // Next Button
-                    IconButton(
-                      icon: Icon(Icons.skip_next, color: miniPlayerIconColor),
-                      onPressed: controller.nextSong,
-                    ),
-                  ],
+                ),
+                border: Border.all(
+                  color: isDarkTheme
+                      ? Colors.white.withValues(alpha: 0.14)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 1.0,
                 ),
               ),
-            ),
-
-            // Progress Bar
-            StreamBuilder<Duration>(
-              stream: controller.audioPlayer.positionStream,
-              builder: (context, positionSnapshot) {
-                return StreamBuilder<Duration?>(
-                  stream: controller.audioPlayer.durationStream,
-                  builder: (context, durationSnapshot) {
-                    final position = positionSnapshot.data ?? Duration.zero;
-                    final duration =
-                        durationSnapshot.data ?? const Duration(seconds: 1);
-                    final progress = duration.inMilliseconds > 0
-                        ? position.inMilliseconds / duration.inMilliseconds
-                        : 0.0;
-
-                    return LinearProgressIndicator(
-                      value: progress.clamp(0.0, 1.0),
-                      minHeight: 1.8.h,
-                      backgroundColor: isDarkTheme
-                          ? Colors.grey[800]
-                          : Colors.grey[300],
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        isDarkTheme ? Colors.white : Colors.black,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final tabWidth = constraints.maxWidth / _navItems.length;
+                  return Stack(
+                    children: [
+                      // Sliding Luminous Active Capsule
+                      AnimatedPositioned(
+                        duration: reducedMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 260),
+                        curve: Curves.easeOutCubic,
+                        left: tabWidth * _selectedIndex,
+                        top: 0,
+                        bottom: 0,
+                        width: tabWidth,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: activePillColor,
+                            borderRadius: BorderRadius.circular(26.r),
+                            boxShadow: [
+                              BoxShadow(
+                                color: isDarkTheme
+                                    ? Colors.white.withValues(alpha: 0.18)
+                                    : Colors.black.withValues(alpha: 0.18),
+                                blurRadius: 14,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    );
-                  },
-                );
-              },
+
+                      // 3 Evenly Spaced Navigation Tabs
+                      Row(
+                        children: List.generate(_navItems.length, (i) {
+                          final item = _navItems[i];
+                          final isSelected = _selectedIndex == i;
+                          return Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () {
+                                if (_selectedIndex != i) {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _selectedIndex = i);
+                                }
+                              },
+                              child: Center(
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      isSelected ? item.activeIcon : item.icon,
+                                      size: 21.sp,
+                                      color: isSelected
+                                          ? activeFgColor
+                                          : inactiveFgColor,
+                                    ),
+                                    AnimatedSize(
+                                      duration: reducedMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: isSelected
+                                          ? Padding(
+                                              padding: EdgeInsets.only(
+                                                left: 6.w,
+                                              ),
+                                              child: Text(
+                                                item.label,
+                                                style: TextStyle(
+                                                  color: activeFgColor,
+                                                  fontSize: 12.sp,
+                                                  fontWeight: FontWeight.w700,
+                                                  letterSpacing: 0.1,
+                                                ),
+                                              ),
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
-          ],
+          ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildMiniPlayerArtwork(dynamic song, Color miniPlayerTextColor) {
-    if (song.artworkUrl != null && song.artworkUrl!.isNotEmpty) {
-      final file = File(song.artworkUrl!);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) {
-            return _buildDefaultArtwork(song, miniPlayerTextColor);
-          },
-        );
-      }
-    }
-    return _buildDefaultArtwork(song, miniPlayerTextColor);
-  }
-
-  Widget _buildDefaultArtwork(dynamic song, Color miniPlayerTextColor) {
-    return QueryArtworkWidget(
-      id: song.id,
-      type: ArtworkType.AUDIO,
-      artworkHeight: 44.h,
-      artworkWidth: 44.w,
-      artworkFit: BoxFit.cover,
-      nullArtworkWidget: Icon(
-        Icons.music_note,
-        color: miniPlayerTextColor,
-        size: 26.sp,
       ),
     );
   }
